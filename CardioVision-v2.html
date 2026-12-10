@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CardioVision — Live Monitor</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M32 56C14 42 4 30 4 19 4 10 11 4 19 4c5 0 10 3 13 7 3-4 8-7 13-7 8 0 15 6 15 15 0 11-10 23-28 37z' fill='%23ff3b5c'/%3E%3Cpolyline points='10,32 22,32 26,24 32,40 36,28 40,32 54,32' fill='none' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+<script src="https://cdn.tailwindcss.com"></script>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=DM+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-database-compat.js"></script>
+<script>tailwind.config={theme:{extend:{fontFamily:{display:['"Space Grotesk"','sans-serif'],body:['"DM Sans"','sans-serif']}}}}</script>
+<style>
+:root{
+  --bg:#060b18;--bg2:#0a1224;--card:rgba(12,22,45,.82);--border-soft:rgba(120,150,200,.12);
+  --fg:#e8ecf1;--muted:#6b7c9c;--accent:#00e5c7;--accent-fg:#04231f;--heart:#ff3b5c;--ecg:#00ff88;
+  --alert:#ff4757;--success:#2ed573;--warning:#ffa502;
+  --scope:rgba(2,10,6,.55);--chip:rgba(255,255,255,.045);--hdr:rgba(6,11,24,.9);
+  --modal-bg:rgba(2,6,16,.65);--scope-chip:rgba(0,0,0,.5);--shadow:0 10px 30px rgba(0,0,0,.35)
+}
+[data-theme="light"]{
+  --bg:#eef3f9;--bg2:#f7fafd;--card:rgba(255,255,255,.9);--border-soft:rgba(30,60,110,.14);
+  --fg:#122036;--muted:#5b6b85;--accent:#0e9488;--accent-fg:#ffffff;--heart:#e11d48;--ecg:#0ca678;
+  --alert:#dc2626;--success:#16a34a;--warning:#d97706;
+  --scope:rgba(235,252,245,.9);--chip:rgba(20,40,80,.05);--hdr:rgba(240,246,252,.85);
+  --modal-bg:rgba(30,50,80,.35);--scope-chip:rgba(255,255,255,.78);--shadow:0 10px 30px rgba(30,60,110,.12)
+}
+*{box-sizing:border-box;margin:0}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--fg);min-height:100vh;overflow-x:hidden}
+::selection{background:rgba(0,229,199,.25)}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--muted);border-radius:3px;opacity:.5}
+.bg-blob{position:fixed;border-radius:50%;filter:blur(110px);pointer-events:none;z-index:0}
+.b1{width:550px;height:550px;background:rgba(0,229,199,.06);top:-120px;left:-120px;animation:bf 25s ease-in-out infinite}
+.b2{width:450px;height:450px;background:rgba(255,59,92,.05);bottom:-80px;right:-80px;animation:bf 30s ease-in-out infinite reverse}
+.b3{width:350px;height:350px;background:rgba(0,255,136,.04);top:40%;left:45%;animation:bf 22s ease-in-out infinite 4s}
+[data-theme="light"] .bg-blob{opacity:.35}
+@keyframes bf{0%,100%{transform:translate(0,0) scale(1)}33%{transform:translate(35px,-45px) scale(1.08)}66%{transform:translate(-25px,30px) scale(.94)}}
+.hdr{background:var(--hdr);backdrop-filter:blur(18px)}
+.glass{background:var(--card);border:1px solid var(--border-soft);border-radius:18px;backdrop-filter:blur(14px);box-shadow:var(--shadow);transition:border-color .3s}
+.glass:hover{border-color:rgba(0,229,199,.22)}
+.ico-chip{width:26px;height:26px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:.68rem;background:var(--chip);border:1px solid var(--border-soft);flex-shrink:0}
+.icon-btn{width:38px;height:38px;border-radius:11px;border:1px solid var(--border-soft);background:var(--chip);color:var(--muted);cursor:pointer;transition:all .2s;display:inline-flex;align-items:center;justify-content:center;font-size:.9rem;flex-shrink:0}
+.icon-btn:hover{color:var(--accent);border-color:rgba(0,229,199,.35)}
+.icon-btn.on{color:var(--accent);border-color:rgba(0,229,199,.4);background:rgba(0,229,199,.09)}
+.icon-btn.sm{width:30px;height:30px;border-radius:9px;font-size:.72rem}
+.icon-btn:focus-visible,.btn:focus-visible,.btn-seg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn{padding:9px 16px;border-radius:10px;font-size:.8rem;font-weight:700;cursor:pointer;border:1px solid transparent;transition:all .2s;font-family:'DM Sans',sans-serif}
+.btn:active{transform:scale(.97)}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-primary{background:var(--accent);color:var(--accent-fg)}
+.btn-primary:hover{filter:brightness(1.08)}
+.btn-ghost{background:transparent;border-color:var(--border-soft);color:var(--fg)}
+.btn-ghost:hover{border-color:rgba(0,229,199,.35);color:var(--accent)}
+.btn-group{display:inline-flex;background:var(--chip);border:1px solid var(--border-soft);border-radius:10px;padding:2px;gap:2px}
+.btn-seg{padding:4px 11px;border-radius:8px;font-size:.7rem;font-weight:700;color:var(--muted);cursor:pointer;border:none;background:transparent;font-family:'DM Sans',sans-serif;transition:all .2s}
+.btn-seg:hover{color:var(--fg)}
+.btn-seg.on{background:rgba(0,229,199,.14);color:var(--accent)}
+.pat-select{appearance:none;-webkit-appearance:none;background:var(--chip);border:1px solid var(--border-soft);color:var(--fg);border-radius:10px;padding:8px 30px 8px 12px;font-size:.82rem;font-family:'Space Grotesk',sans-serif;font-weight:600;max-width:210px;cursor:pointer;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%238a9ab8' fill='none' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 10px center}
+.pat-select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.hb-icon{display:inline-block;animation:hb var(--bd,.77s) ease-in-out infinite}
+@keyframes hb{0%,100%{transform:scale(1)}14%{transform:scale(1.35)}28%{transform:scale(1)}42%{transform:scale(1.18)}56%{transform:scale(1)}}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex-shrink:0}
+.dot.on{background:var(--success);box-shadow:0 0 8px rgba(46,213,115,.5);animation:dp 2s ease-in-out infinite}
+.dot.off{background:var(--alert);box-shadow:0 0 8px rgba(255,71,87,.5)}
+@keyframes dp{0%,100%{opacity:1}50%{opacity:.35}}
+.ecg-box{position:relative;width:100%;height:380px;border-radius:14px;overflow:hidden;background:var(--scope);border:1px solid rgba(0,255,136,.08)}
+.ecg-box canvas{width:100%;height:100%;display:block}
+.vv{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:2.9rem;line-height:1;letter-spacing:-.02em;transition:color .4s}
+.vu{font-size:.95rem;opacity:.55;margin-left:4px}
+.badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:20px;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em}
+.badge.ok{background:rgba(46,213,115,.1);color:var(--success)}
+.badge.warn{background:rgba(255,165,2,.1);color:var(--warning)}
+.badge.crit{background:rgba(255,71,87,.1);color:var(--alert)}
+.stitle{font-family:'Space Grotesk',sans-serif;font-weight:600;font-size:.8rem;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)}
+.live-tag{font-size:.6rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 8px;border-radius:10px}
+.live-tag.live{background:rgba(0,255,136,.1);color:var(--ecg)}
+.live-tag.sim{background:rgba(255,165,2,.1);color:var(--warning)}
+.demo-b{background:rgba(255,165,2,.12);color:var(--warning);padding:3px 10px;border-radius:20px;font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase}
+.ac{background:rgba(255,71,87,.05);border:1px solid rgba(255,71,87,.12);border-radius:12px;padding:14px 16px;transition:all .3s;animation:asi .4s ease-out}
+.ac.acked{opacity:.35;border-color:var(--border-soft);background:var(--chip)}
+.ac.err{border-color:rgba(255,71,87,.25)}
+@keyframes asi{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:translateX(0)}}
+.ack-btn{padding:5px 14px;border-radius:8px;border:1px solid rgba(255,71,87,.25);background:rgba(255,71,87,.08);color:var(--alert);font-size:.72rem;font-weight:700;cursor:pointer;transition:all .2s;font-family:'DM Sans',sans-serif}
+.ack-btn:hover{background:rgba(255,71,87,.2);border-color:var(--alert)}
+.ack-btn:active{transform:scale(.94)}
+.empty{text-align:center;padding:36px 0;color:var(--muted)}
+.empty i{font-size:1.6rem;opacity:.3;display:block;margin-bottom:8px}
+.empty p{font-size:.78rem}
+.tc{position:fixed;bottom:20px;right:20px;z-index:1000;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+.toast{padding:12px 20px;border-radius:12px;font-size:.82rem;font-weight:500;backdrop-filter:blur(12px);animation:ti .3s ease-out;max-width:380px;display:flex;align-items:center;gap:10px;pointer-events:auto;box-shadow:var(--shadow)}
+.toast.s{background:rgba(46,213,115,.12);border:1px solid rgba(46,213,115,.25);color:var(--success)}
+.toast.e{background:rgba(255,71,87,.12);border:1px solid rgba(255,71,87,.25);color:var(--alert)}
+.toast.i{background:rgba(0,229,199,.12);border:1px solid rgba(0,229,199,.25);color:var(--accent)}
+@keyframes ti{from{opacity:0;transform:translateY(20px) scale(.95)}to{opacity:1;transform:translateY(0) scale(1)}}
+@keyframes to2{from{opacity:1}to{opacity:0;transform:translateY(-10px)}}
+.wifi-b{display:flex;align-items:flex-end;gap:2px;height:18px}
+.wifi-b span{width:4px;border-radius:1px;background:var(--border-soft);transition:background .3s}
+.wifi-b span.on{background:var(--accent)}
+.ms{background:var(--chip);border:1px solid var(--border-soft);border-radius:12px;padding:9px 12px}
+.ms .ms-l{font-size:.62rem;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:700}
+.ms .ms-v{font-family:'Space Grotesk',sans-serif;font-weight:700;font-size:1.05rem;margin-top:2px}
+.diag-box{background:rgba(0,229,199,.04);border:1px solid rgba(0,229,199,.12);border-radius:10px;padding:12px 14px;font-size:.72rem;color:var(--accent);font-family:'Space Grotesk',monospace;word-break:break-all;line-height:1.7}
+.diag-box.err{background:rgba(255,71,87,.04);border-color:rgba(255,71,87,.12);color:var(--alert)}
+.rule-code{background:var(--scope);border:1px solid var(--border-soft);border-radius:8px;padding:12px 14px;font-family:'Space Grotesk',monospace;font-size:.68rem;color:var(--ecg);line-height:1.8;white-space:pre;overflow-x:auto}
+.ecg-mini{height:60px;border-radius:8px;overflow:hidden;background:var(--scope);border:1px solid rgba(0,255,136,.06);position:relative}
+.ecg-mini canvas{width:100%;height:100%;display:block}
+.chart-box{position:relative;height:280px}
+.lo-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(255,71,87,.08);border-radius:12px;z-index:5;pointer-events:none;animation:lb 1.5s ease-in-out infinite}
+@keyframes lb{0%,100%{opacity:1}50%{opacity:.45}}
+.scope-chip{background:var(--scope-chip);backdrop-filter:blur(8px)}
+.paused-ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(2,6,16,.5);backdrop-filter:blur(2px);border-radius:12px;z-index:6;pointer-events:none}
+.glow-line{height:2px;border-radius:2px;background:linear-gradient(90deg,transparent,var(--accent),transparent);animation:gl 3s ease-in-out infinite}
+@keyframes gl{0%,100%{opacity:.3;transform:scaleX(.6)}50%{opacity:.7;transform:scaleX(1)}}
+.ai-card{background:var(--chip);border:1px solid var(--border-soft);border-radius:14px;padding:16px}
+.ai-in{width:100%;border-radius:12px;padding:10px 14px 10px 38px;font-size:.88rem;background:var(--chip);border:1px solid var(--border-soft);color:var(--fg);resize:none;max-height:120px;outline:none;font-family:'DM Sans',sans-serif;transition:border-color .2s}
+.ai-in:focus{border-color:rgba(0,229,199,.4)}
+.fld{display:block;font-size:.66rem;color:var(--muted);font-weight:700;margin-bottom:12px;letter-spacing:.06em;text-transform:uppercase}
+.fld .inp{margin-top:5px;text-transform:none;letter-spacing:normal;font-weight:400;font-size:.85rem}
+.inp{width:100%;background:var(--chip);border:1px solid var(--border-soft);border-radius:10px;padding:9px 12px;color:var(--fg);font-size:.85rem;outline:none;font-family:'DM Sans',sans-serif;transition:border-color .2s}
+.inp:focus{border-color:rgba(0,229,199,.4)}
+select.inp option{background:#0c1630;color:#e8ecf1}
+[data-theme="light"] select.inp option{background:#fff;color:#122036}
+.switch{position:relative;display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:.8rem;color:var(--fg);font-weight:400}
+.switch input{position:absolute;opacity:0;width:0;height:0}
+.sw{width:38px;height:21px;border-radius:20px;background:var(--chip);border:1px solid var(--border-soft);position:relative;transition:.25s;flex-shrink:0}
+.sw::after{content:'';position:absolute;top:2px;left:2px;width:15px;height:15px;border-radius:50%;background:var(--muted);transition:.25s}
+.switch input:checked+.sw{background:rgba(0,229,199,.25);border-color:rgba(0,229,199,.4)}
+.switch input:checked+.sw::after{left:18px;background:var(--accent)}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:4px;border-radius:4px;background:var(--chip);outline:none;border:1px solid var(--border-soft)}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:none}
+input[type=range]::-moz-range-thumb{width:14px;height:14px;border-radius:50%;background:var(--accent);cursor:pointer;border:none}
+.modal-back{position:fixed;inset:0;z-index:1001;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--modal-bg);backdrop-filter:blur(8px)}
+.modal{width:100%;max-width:560px;border-radius:18px;padding:20px;box-shadow:var(--shadow);max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--border-soft);backdrop-filter:blur(20px)}
+.set-sec{border-top:1px dashed var(--border-soft);padding-top:14px;margin-top:14px}
+.set-sec:first-child{border-top:none;padding-top:0;margin-top:0}
+.hint{font-size:.68rem;color:var(--muted);line-height:1.6;margin-top:6px}
+.fi{animation:fi .6s ease-out both}.fd1{animation-delay:.1s}.fd2{animation-delay:.2s}.fd3{animation-delay:.3s}.fd4{animation-delay:.4s}
+@keyframes fi{from{opacity:0;transform:translateY(15px)}to{opacity:1;transform:translateY(0)}}
+#printReport{display:none}
+@media print{
+  body{background:#fff!important;color:#111}
+  body>*:not(#printReport){display:none!important}
+  #printReport{display:block!important;padding:24px;color:#111;background:#fff}
+  #printReport h1{font-family:'Space Grotesk',sans-serif;font-size:20px;margin-bottom:4px}
+  #printReport h2{font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin:18px 0 6px;color:#555}
+  #printReport .meta{font-size:11px;color:#666;margin-bottom:8px}
+  #printReport table{width:100%;border-collapse:collapse;font-size:12px;margin-bottom:6px}
+  #printReport th,#printReport td{border:1px solid #ccc;padding:6px 8px;text-align:left}
+  #printReport th{background:#f2f5f9;font-weight:600}
+  #printReport .foot{font-size:10px;color:#888;margin-top:16px}
+}
+@media(max-width:1024px){.vv{font-size:2.4rem}.ecg-box{height:300px}.chart-box{height:240px}}
+@media(max-width:640px){.vv{font-size:2rem}.ecg-box{height:230px}.modal{max-height:96vh}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body class="font-body">
+<div class="bg-blob b1"></div><div class="bg-blob b2"></div><div class="bg-blob b3"></div>
+<div class="tc" id="tc"></div>
+
+<header class="sticky top-0 z-40 hdr border-b border-white/5">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3 flex-wrap">
+        <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-2.5">
+                <div class="w-9 h-9 rounded-xl flex items-center justify-center" style="background:linear-gradient(135deg,var(--ecg),var(--accent))"><i class="fa-solid fa-heart-pulse text-white text-sm"></i></div>
+                <div><h1 class="font-display font-bold text-lg leading-none tracking-tight">CardioVision</h1><p class="text-[10px] mt-0.5" style="color:var(--muted)">Live Firebase Monitor</p></div>
+            </div>
+            <span class="demo-b hidden" id="demoBadge">Demo data</span>
+            <div class="w-px h-8 hidden md:block" style="background:var(--border-soft)"></div>
+            <div class="hidden md:flex items-center gap-2">
+                <i class="fa-solid fa-hospital-user text-xs" style="color:var(--muted)"></i>
+                <span class="text-sm" style="color:var(--muted)">Patient</span>
+                <select id="patSel" class="pat-select" aria-label="Select patient"><option>Detecting...</option></select>
+            </div>
+        </div>
+        <div class="flex items-center gap-2 flex-wrap justify-end">
+            <button class="icon-btn" id="demoBtn" title="Toggle demo data (D)"><i class="fa-solid fa-flask"></i></button>
+            <button class="icon-btn" id="sndBtn" title="Toggle heartbeat sound (S)" aria-label="Toggle heartbeat sound"><i class="fa-solid fa-volume-xmark"></i></button>
+            <button class="icon-btn" id="themeBtn" title="Toggle dark / light theme (T)"><i id="themeIco" class="fa-solid fa-sun"></i></button>
+            <button class="icon-btn" id="repBtn" title="Print snapshot report"><i class="fa-solid fa-file-lines"></i></button>
+            <button class="icon-btn" id="setBtn" title="Settings"><i class="fa-solid fa-gear"></i></button>
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-lg" style="background:var(--chip);border:1px solid var(--border-soft)">
+                <span class="dot on" id="cDot"></span>
+                <span class="text-xs font-semibold" id="cTxt" style="color:var(--success)">Connecting...</span>
+            </div>
+            <div class="font-display font-medium text-sm hidden lg:block" style="color:var(--muted)" id="clk"></div>
+        </div>
+    </div>
+    <div class="glow-line"></div>
+</header>
+
+<main class="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+
+    <div class="glass p-4 fi" id="aiPanel">
+        <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+                <div class="ico-chip"><i class="fa-solid fa-wand-magic-sparkles" style="color:var(--accent)"></i></div>
+                <span class="stitle">Symptom checker</span>
+                <span id="aiMode" class="live-tag sim">Offline guidance</span>
+            </div>
+            <button class="icon-btn sm" id="aiTgl" title="Collapse / expand"><i class="fa-solid fa-chevron-up"></i></button>
+        </div>
+        <div id="aiBody">
+            <div class="flex items-start gap-2">
+                <div class="relative flex-1">
+                    <i class="fa-solid fa-magnifying-glass absolute text-xs" style="left:14px;top:14px;color:var(--muted)"></i>
+                    <textarea id="aiSym" rows="1" class="ai-in" placeholder="Search or describe a heart problem, e.g. chest pain when climbing stairs, racing heartbeat..."></textarea>
+                </div>
+                <button class="btn btn-primary" id="aiBtn">Ask AI</button>
+                <button class="btn btn-ghost" id="aiClr">Clear</button>
+            </div>
+            <div class="ac err mt-2 hidden" id="aiWarn">
+                <p class="text-xs font-bold" style="color:var(--alert)"><i class="fa-solid fa-triangle-exclamation mr-1"></i>This sounds like it could be an emergency. If symptoms are present now, call your local emergency number (112 in India) immediately.</p>
+            </div>
+            <p class="hint">Press Enter to analyze. Uses your description plus live sensor readings. Guidance only — not a diagnosis or prescription.</p>
+            <div id="aiOut" class="mt-3"></div>
+        </div>
+    </div>
+
+    <div class="hidden mb-4 fi" id="diagBanner">
+        <div class="glass p-4">
+            <div class="flex items-start gap-3">
+                <i class="fa-solid fa-triangle-exclamation mt-0.5" style="color:var(--alert)"></i>
+                <div class="flex-1 min-w-0">
+                    <p class="font-display font-bold text-sm mb-2" style="color:var(--alert)">Firebase connection issue</p>
+                    <div class="diag-box err mb-3" id="diagMsg">Checking...</div>
+                    <p class="text-xs font-semibold mb-2" style="color:var(--muted)">Fix: update your Realtime Database rules to</p>
+                    <div class="rule-code">{
+  "rules": {
+    "heart_patient": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}</div>
+                    <p class="hint">Firebase Console → Realtime Database → Rules → paste above → Publish. For anything beyond testing, use auth-scoped rules instead of open read/write.</p>
+                    <button class="btn btn-ghost mt-3" id="diagDemo"><i class="fa-solid fa-flask mr-1"></i>Try demo data meanwhile</button>
+                </div>
+                <button id="diagClose" class="icon-btn sm" title="Dismiss"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 glass p-4 fi">
+            <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <div class="flex items-center gap-3">
+                    <div class="ico-chip"><i class="fa-solid fa-wave-square" style="color:var(--ecg)"></i></div>
+                    <span class="stitle">ECG monitor</span>
+                    <span class="live-tag sim" id="traceTag">Waiting for signal</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px] hidden sm:inline" style="color:var(--muted)">Raw ECG trace, one point per update</span>
+                    <button class="icon-btn sm" id="freezeBtn" title="Freeze display (P)"><i class="fa-solid fa-pause"></i></button>
+                    <button class="icon-btn sm" id="fsBtn" title="Fullscreen"><i class="fa-solid fa-expand"></i></button>
+                </div>
+            </div>
+            <div class="ecg-box" id="ecgBox">
+                <canvas id="ecgC"></canvas>
+                <div class="lo-ov hidden" id="loOv">
+                    <div class="text-center">
+                        <i class="fa-solid fa-plug-circle-xmark text-3xl mb-2" style="color:var(--alert)"></i>
+                        <p class="font-display font-bold text-lg" style="color:var(--alert)">Leads off</p>
+                        <p class="text-xs mt-1" style="color:rgba(255,71,87,.7)">Check electrode connections</p>
+                    </div>
+                </div>
+                <div class="paused-ov hidden" id="pausedOv">
+                    <div class="text-center">
+                        <i class="fa-solid fa-pause text-2xl mb-2" style="color:var(--accent)"></i>
+                        <p class="font-display font-bold text-sm" style="color:var(--accent)">Display frozen</p>
+                        <p class="text-[10px] mt-1" style="color:var(--muted)">Incoming data is still loading in the background</p>
+                    </div>
+                </div>
+                <div class="absolute top-3 right-3 flex items-center gap-2 px-3 py-1.5 rounded-lg scope-chip">
+                    <i class="fa-solid fa-heart hb-icon" style="color:var(--heart);font-size:.8rem"></i>
+                    <span class="font-display font-bold text-lg" id="eBpm" style="color:var(--heart)">--</span>
+                    <span class="text-[10px]" style="color:var(--muted)">bpm</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4 content-start">
+            <div class="glass p-4 fi fd1">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2"><div class="ico-chip"><i class="fa-solid fa-heart-pulse" style="color:var(--heart)"></i></div><span class="stitle">Heart rate</span></div>
+                    <span class="badge ok" id="hrS">Normal</span>
+                </div>
+                <div class="flex items-end gap-1"><span class="vv" id="hrV" style="color:var(--heart)">--</span><span class="vu">bpm</span></div>
+                <div class="mt-3 h-1.5 rounded-full overflow-hidden" style="background:rgba(255,59,92,.1)"><div class="h-full rounded-full transition-all duration-500" id="hrB" style="width:0%;background:var(--heart)"></div></div>
+                <div class="flex justify-between mt-1 text-[9px]" style="color:var(--muted)"><span>40</span><span>180</span></div>
+            </div>
+
+            <div class="glass p-4 fi fd2">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2"><div class="ico-chip"><i class="fa-solid fa-lungs" style="color:var(--accent)"></i></div><span class="stitle">SpO2</span></div>
+                    <span class="badge ok" id="spS">Normal</span>
+                </div>
+                <div class="flex items-end gap-1"><span class="vv" id="spV" style="color:var(--accent)">--</span><span class="vu">%</span></div>
+                <div class="mt-3 h-1.5 rounded-full overflow-hidden" style="background:rgba(0,229,199,.1)"><div class="h-full rounded-full transition-all duration-500" id="spB" style="width:0%;background:var(--accent)"></div></div>
+                <div class="flex justify-between mt-1 text-[9px]" style="color:var(--muted)"><span>85%</span><span>100%</span></div>
+            </div>
+
+            <div class="glass p-4 fi fd3 sm:col-span-2 lg:col-span-1">
+                <div class="flex items-center justify-between mb-3">
+                    <div class="flex items-center gap-2"><div class="ico-chip"><i class="fa-solid fa-wave-square" style="color:var(--ecg)"></i></div><span class="stitle">ECG signal</span></div>
+                    <span class="text-[10px] px-2 py-0.5 rounded-md font-mono" style="background:rgba(0,255,136,.06);color:var(--ecg)">%</span>
+                </div>
+                <div class="flex items-end gap-1"><span class="vv" id="ecgV" style="color:var(--ecg)">--</span><span class="vu">%</span></div>
+                <div class="ecg-mini mt-3"><canvas id="miniC"></canvas></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 glass p-4 fi fd2">
+            <div class="flex items-center justify-between mb-3 flex-wrap gap-2">
+                <div class="flex items-center gap-2">
+                    <div class="ico-chip"><i class="fa-solid fa-chart-line" style="color:var(--accent)"></i></div>
+                    <span class="stitle">History</span>
+                    <div class="btn-group">
+                        <button class="btn-seg on" data-range="60">60</button>
+                        <button class="btn-seg" data-range="200">200</button>
+                        <button class="btn-seg" data-range="99999">All</button>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-[10px]" style="color:var(--muted)" id="hCnt">0 points</span>
+                    <button class="icon-btn sm" id="csvBtn" title="Export history as CSV"><i class="fa-solid fa-file-csv"></i></button>
+                </div>
+            </div>
+            <div class="grid grid-cols-2 sm:grid-cols-5 gap-2 mb-3">
+                <div class="ms"><p class="ms-l">Avg HR</p><p class="ms-v" id="stHrAvg">--</p></div>
+                <div class="ms"><p class="ms-l">Min HR</p><p class="ms-v" id="stHrMin">--</p></div>
+                <div class="ms"><p class="ms-l">Max HR</p><p class="ms-v" id="stHrMax">--</p></div>
+                <div class="ms"><p class="ms-l">Avg SpO2</p><p class="ms-v" id="stSpAvg">--</p></div>
+                <div class="ms"><p class="ms-l">Samples</p><p class="ms-v" id="stCnt">0</p></div>
+            </div>
+            <div class="chart-box"><canvas id="hChart"></canvas></div>
+        </div>
+
+        <div class="glass p-4 fi fd3 flex flex-col">
+            <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center gap-2">
+                    <div class="ico-chip"><i class="fa-solid fa-bell" style="color:var(--alert)"></i></div>
+                    <span class="stitle">Alerts</span>
+                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full" id="aCnt" style="background:rgba(255,71,87,.12);color:var(--alert)">0</span>
+                </div>
+                <button class="btn btn-ghost" style="padding:5px 10px;font-size:.68rem" id="ackAllBtn">Ack all</button>
+            </div>
+            <div class="btn-group mb-3 self-start">
+                <button class="btn-seg on" data-filter="all">All</button>
+                <button class="btn-seg" data-filter="active">Active</button>
+                <button class="btn-seg" data-filter="acked">Acked</button>
+            </div>
+            <div class="space-y-3 max-h-[310px] overflow-y-auto pr-1" id="aList"></div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div class="lg:col-span-2 glass p-4 fi fd2">
+            <div class="flex items-center justify-between mb-4">
+                <div class="flex items-center gap-2">
+                    <div class="ico-chip"><i class="fa-solid fa-wave-square" style="color:var(--ecg)"></i></div>
+                    <span class="stitle">ECG signal history</span>
+                </div>
+                <span class="text-[10px]" style="color:var(--muted)" id="eCnt">0 points</span>
+            </div>
+            <div class="chart-box"><canvas id="ecgHistChart"></canvas></div>
+        </div>
+
+        <div class="glass p-4 fi fd3">
+            <div class="flex items-center gap-2 mb-3">
+                <div class="ico-chip"><i class="fa-solid fa-microchip" style="color:var(--muted)"></i></div>
+                <span class="stitle">Device</span>
+            </div>
+            <div class="space-y-2.5">
+                <div class="flex items-center justify-between"><span class="text-xs" style="color:var(--muted)">Status</span><div class="flex items-center gap-1.5"><span class="dot on" id="dvD"></span><span class="text-xs font-semibold" id="dvT" style="color:var(--success)">Online</span></div></div>
+                <div class="flex items-center justify-between"><span class="text-xs" style="color:var(--muted)">WiFi signal</span><div class="flex items-center gap-2"><div class="wifi-b" id="wfB"><span style="height:4px"></span><span style="height:8px"></span><span style="height:12px"></span><span style="height:16px"></span></div><span class="text-[10px] font-mono" id="rssiV" style="color:var(--muted)">-- dBm</span></div></div>
+                <div class="flex items-center justify-between"><span class="text-xs" style="color:var(--muted)">Last seen</span><span class="text-xs font-mono" id="lsV" style="color:var(--fg)">--</span></div>
+                <div class="flex items-center justify-between"><span class="text-xs" style="color:var(--muted)">Data path</span><span class="text-[10px] font-mono truncate max-w-[150px]" id="pathV" style="color:var(--accent)">--</span></div>
+            </div>
+            <div class="hint mt-3 pt-3" style="border-top:1px dashed var(--border-soft)">Expected fields per reading: <span class="font-mono">ecg, heart_rate, spo2, leads_off, timestamp</span></div>
+        </div>
+    </div>
+
+</main>
+
+<footer class="relative z-10 border-t border-white/5 mt-6 py-4">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center justify-between flex-wrap gap-2">
+        <p class="text-[10px]" style="color:var(--muted)">CardioVision v2.0 — no login required, no secrets embedded in this file</p>
+        <p class="text-[10px]" style="color:var(--muted)">Shortcuts: D demo · S sound · T theme · P freeze</p>
+    </div>
+</footer>
+
+<div class="modal-back hidden" id="setModal">
+    <div class="modal" role="dialog" aria-label="Settings">
+        <div class="flex items-center justify-between mb-4">
+            <h2 class="font-display font-bold text-lg">Settings</h2>
+            <button class="icon-btn sm" data-close title="Close"><i class="fa-solid fa-xmark"></i></button>
+        </div>
+        <div class="max-h-[64vh] overflow-y-auto pr-1">
+            <div class="set-sec">
+                <p class="stitle mb-3"><i class="fa-solid fa-robot mr-1"></i>AI assistant</p>
+                <label class="fld">Provider
+                    <select id="setProvider" class="inp">
+                        <option value="groq">Groq (fast, has a free tier)</option>
+                        <option value="openai">OpenAI</option>
+                        <option value="anthropic">Anthropic</option>
+                        <option value="custom">Custom (OpenAI-compatible URL)</option>
+                    </select>
+                </label>
+                <label class="fld">Model
+                    <input id="setModel" class="inp" placeholder="llama-3.3-70b-versatile">
+                </label>
+                <label class="fld">API key
+                    <div class="flex gap-2">
+                        <input id="setKey" type="password" class="inp" placeholder="Paste your key (stored only in this browser)">
+                        <button class="icon-btn" id="keyEye" title="Show / hide"><i class="fa-solid fa-eye"></i></button>
+                    </div>
+                </label>
+                <label class="fld hidden" id="baseWrap">Base URL
+                    <input id="setBase" class="inp" placeholder="https://your-host/v1">
+                </label>
+                <p class="hint">The key is saved in this browser's localStorage only — it is never written into this file and never sent anywhere except the provider you choose. Leave it empty to use the built-in offline guidance. Free Groq keys: console.groq.com.</p>
+                <button class="btn btn-ghost mt-2" id="aiTest">Test connection</button>
+            </div>
+            <div class="set-sec">
+                <p class="stitle mb-3"><i class="fa-solid fa-bell mr-1"></i>Alerts</p>
+                <div class="grid grid-cols-3 gap-2 mb-3">
+                    <label class="fld">HR high
+                        <input id="setThrHrHigh" type="number" class="inp" min="100" max="220" value="120">
+                    </label>
+                    <label class="fld">HR low
+                        <input id="setThrHrLow" type="number" class="inp" min="25" max="60" value="50">
+                    </label>
+                    <label class="fld">SpO2 low
+                        <input id="setThrSp" type="number" class="inp" min="80" max="95" value="90">
+                    </label>
+                </div>
+                <label class="switch mb-2"><input type="checkbox" id="setLocal"><span class="sw"></span>Raise alerts in the browser when a threshold is crossed</label>
+                <label class="switch"><input type="checkbox" id="setNotify"><span class="sw"></span>Browser notifications for new alerts</label>
+            </div>
+            <div class="set-sec">
+                <p class="stitle mb-3"><i class="fa-solid fa-volume-high mr-1"></i>Sound</p>
+                <label class="fld">Volume
+                    <input id="setVolume" type="range" min="0" max="100" value="60">
+                </label>
+                <button class="btn btn-ghost" id="volTest">Test alert sound</button>
+            </div>
+            <div class="set-sec">
+                <p class="stitle mb-3"><i class="fa-solid fa-database mr-1"></i>Advanced</p>
+                <label class="fld">Firebase config (JSON, optional)
+                    <textarea id="setFb" class="inp" rows="3" placeholder='{"apiKey":"...","databaseURL":"https://....firebasedatabase.app/"}'></textarea>
+                </label>
+                <p class="hint">Only the database URL is needed for read-only monitoring with open rules. Paste a full web config here if you use Firebase Auth or stricter rules. Changing this reloads the page.</p>
+                <button class="btn btn-ghost mt-2" id="setReset"><i class="fa-solid fa-rotate-left mr-1"></i>Reset all settings</button>
+            </div>
+        </div>
+        <div class="flex justify-end gap-2 mt-4">
+            <button class="btn btn-ghost" data-close>Cancel</button>
+            <button class="btn btn-primary" id="setSave">Save</button>
+        </div>
+    </div>
+</div>
+
+<div id="printReport"></div>
+<script>
+/* =====================================================================
+   CardioVision v2.0 — improved UI + features
+   SECURITY: no API keys or login credentials are embedded in this file.
+   - Firebase: only the public database URL is needed for read-only
+     monitoring with open rules (a full config can be pasted in Settings
+     if you ever switch to auth-scoped rules).
+   - AI: the key is optional; it is entered at runtime in Settings and
+     stored only in this browser's localStorage. Without a key the
+     symptom checker falls back to built-in offline guidance.
+===================================================================== */
+
+/* ===================== Config ===================== */
+const FIREBASE_DB_URL = 'https://sensor-data-9abce-default-rtdb.asia-southeast1.firebasedatabase.app/';
+// Optional: real doctors the AI may recommend, e.g.
+// { name: 'Dr. A. Kumar', specialty: 'Cardiologist', place: 'City Hospital, Mumbai', phone: '+91...' }
+const DOCTORS = [];
+
+const ECG_MIN = 1500, ECG_MAX = 2000;
+function ecgToPercent(raw) { return Math.max(0, Math.min(100, ((raw - ECG_MIN) / (ECG_MAX - ECG_MIN)) * 100)); }
+
+/* ===================== Settings (localStorage only) ===================== */
+const DEFAULTS = { provider: 'groq', model: '', key: '', base: '', thrHrHigh: 120, thrHrLow: 50, thrSp: 90, localAlerts: true, notify: false, volume: 60, fbConfig: '' };
+const MODEL_FALLBACKS = { groq: 'llama-3.3-70b-versatile', openai: 'gpt-4o-mini', anthropic: 'claude-3-5-haiku-latest', custom: '' };
+const PROVIDER_LABELS = { groq: 'Groq', openai: 'OpenAI', anthropic: 'Anthropic', custom: 'Custom' };
+function loadSettings() { try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem('cv2_settings') || '{}')); } catch (e) { return Object.assign({}, DEFAULTS); } }
+function saveSettings() { try { localStorage.setItem('cv2_settings', JSON.stringify(SET)); } catch (e) {} }
+let SET = loadSettings();
+
+/* ===================== Theme ===================== */
+function lsGet(k, d) { try { return localStorage.getItem(k) || d; } catch (e) { return d; } }
+const THEMES = {
+    dark:  { gridMinor: 'rgba(0,255,136,.035)', gridMajor: 'rgba(0,255,136,.09)', trace: '#00ff88', tick: '#6b7c9c', muted: '#7a8ba8', chartGrid: 'rgba(74,90,120,.08)', axis: { ecg: '#00ff88', hr: '#ff3b5c', sp: '#00e5c7' } },
+    light: { gridMinor: 'rgba(12,166,120,.10)', gridMajor: 'rgba(12,166,120,.18)', trace: '#0ca678', tick: '#5b6b85', muted: '#5b6b85', chartGrid: 'rgba(30,60,110,.12)', axis: { ecg: '#0ca678', hr: '#e11d48', sp: '#0e9488' } }
+};
+let themeName = lsGet('cv2_theme', 'dark') === 'light' ? 'light' : 'dark';
+let T = THEMES[themeName];
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return 'rgba(' + ((n >> 16) & 255) + ',' + ((n >> 8) & 255) + ',' + (n & 255) + ',' + a + ')'; }
+function applyTheme(t) {
+    themeName = t; T = THEMES[t] || THEMES.dark;
+    document.documentElement.setAttribute('data-theme', t);
+    try { localStorage.setItem('cv2_theme', t); } catch (e) {}
+    const i = document.getElementById('themeIco');
+    if (i) i.className = t === 'dark' ? 'fa-solid fa-sun' : 'fa-solid fa-moon';
+    applyChartTheme();
+}
+
+/* ===================== State ===================== */
+const S = { cur: {}, alerts: {}, localAlerts: {}, dev: { wifi_rssi: -58 }, prev: {}, prevBad: {}, hist: [], seen: new Set(), lastDataAt: 0, anchorTs: null, paused: false, pending: null, range: 60, filter: 'all' };
+let db = null, fbInitFailed = false, fbConnected = false, activePatientPath = null;
+let ecg = null, miniEcg = null, hChart = null, ecgHistChart = null;
+
+(function initFB() {
+    let cfg = { databaseURL: FIREBASE_DB_URL };
+    if (SET.fbConfig) { try { const c = JSON.parse(SET.fbConfig); if (c && c.databaseURL) cfg = c; } catch (e) { console.warn('Bad saved Firebase config', e); } }
+    try { firebase.initializeApp(cfg); db = firebase.database(); } catch (e) { console.error('Firebase init error:', e); fbInitFailed = true; }
+})();
+
+/* ===================== Audio ===================== */
+let actx = null, sndOn = lsGet('cv2_snd', '0') === '1';
+function initA() { if (!actx) { try { actx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) {} } if (actx && actx.state === 'suspended') actx.resume(); }
+function vol() { return Math.max(0, Math.min(1, (SET.volume || 60) / 100)); }
+function playBeat() {
+    if (!sndOn || !actx || !vol()) return;
+    try {
+        const n = actx.currentTime;
+        const o1 = actx.createOscillator(), g1 = actx.createGain();
+        o1.connect(g1); g1.connect(actx.destination);
+        o1.type = 'sine'; o1.frequency.value = 82;
+        g1.gain.setValueAtTime(.12 * vol(), n); g1.gain.exponentialRampToValueAtTime(.001, n + .07);
+        o1.start(n); o1.stop(n + .07);
+        const o2 = actx.createOscillator(), g2 = actx.createGain();
+        o2.connect(g2); g2.connect(actx.destination);
+        o2.type = 'sine'; o2.frequency.value = 62;
+        g2.gain.setValueAtTime(.06 * vol(), n + .11); g2.gain.exponentialRampToValueAtTime(.001, n + .16);
+        o2.start(n + .11); o2.stop(n + .16);
+    } catch (e) {}
+}
+function alertBeep() {
+    if (!actx || !vol()) return;
+    try {
+        const n = actx.currentTime;
+        [[880, 0], [660, .14]].forEach(p => {
+            const o = actx.createOscillator(), g = actx.createGain();
+            o.connect(g); g.connect(actx.destination);
+            o.type = 'square'; o.frequency.value = p[0];
+            g.gain.setValueAtTime(.05 * vol(), n + p[1]); g.gain.exponentialRampToValueAtTime(.001, n + p[1] + .12);
+            o.start(n + p[1]); o.stop(n + p[1] + .12);
+        });
+    } catch (e) {}
+}
+function toggleSound() {
+    initA(); sndOn = !sndOn;
+    try { localStorage.setItem('cv2_snd', sndOn ? '1' : '0'); } catch (e) {}
+    const b = document.getElementById('sndBtn');
+    b.classList.toggle('on', sndOn);
+    b.innerHTML = '<i class="fa-solid ' + (sndOn ? 'fa-volume-high' : 'fa-volume-xmark') + '"></i>';
+    toast(sndOn ? 'Heartbeat sound on' : 'Sound muted', 'i');
+}
+
+/* ===================== Small helpers ===================== */
+function toast(msg, type) {
+    type = type || 'i';
+    const c = document.getElementById('tc');
+    if (c.children.length > 4) c.firstChild.remove();
+    const t = document.createElement('div');
+    const icons = { s: 'fa-circle-check', e: 'fa-circle-xmark', i: 'fa-circle-info' };
+    t.className = 'toast ' + type;
+    t.innerHTML = '<i class="fa-solid ' + (icons[type] || icons.i) + '"></i><span></span>';
+    t.querySelector('span').textContent = msg;
+    c.appendChild(t);
+    setTimeout(() => { t.style.animation = 'to2 .3s ease-in forwards'; setTimeout(() => t.remove(), 300); }, 3500);
+}
+function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch])); }
+function updClk() { document.getElementById('clk').textContent = new Date().toLocaleTimeString('en-US', { hour12: false }); }
+function isStale() { return !S.lastDataAt || Date.now() - S.lastDataAt > 15000; }
+function updStale() {
+    const on = !isStale();
+    const d = document.getElementById('dvD'); if (!d) return;
+    d.className = 'dot ' + (on ? 'on' : 'off');
+    const t = document.getElementById('dvT');
+    t.textContent = on ? 'Online' : 'Offline';
+    t.style.color = on ? 'var(--success)' : 'var(--alert)';
+}
+function animV(el, from, to, dur, dec) {
+    dec = dec || 0;
+    const rng = to - from; if (Math.abs(rng) < .001) { el.textContent = to.toFixed(dec); return; }
+    const st = performance.now();
+    (function f(n) { const p = Math.min((n - st) / dur, 1), e = 1 - Math.pow(1 - p, 3); el.textContent = (from + rng * e).toFixed(dec); if (p < 1) requestAnimationFrame(f); })(st);
+}
+function hrStat(v) { if (v >= 60 && v <= 100) return { t: 'Normal', c: 'ok' }; if ((v > 100 && v <= SET.thrHrHigh) || (v >= SET.thrHrLow && v < 60)) return { t: 'Elevated', c: 'warn' }; return { t: 'Critical', c: 'crit' }; }
+function spStat(v) { if (v >= 95) return { t: 'Normal', c: 'ok' }; if (v >= SET.thrSp) return { t: 'Low', c: 'warn' }; return { t: 'Critical', c: 'crit' }; }
+function hrCol(v) { if (v >= 60 && v <= 100) return 'var(--heart)'; if ((v > 100 && v <= SET.thrHrHigh) || (v >= SET.thrHrLow && v < 60)) return 'var(--warning)'; return 'var(--alert)'; }
+function spCol(v) { if (v >= 95) return 'var(--accent)'; if (v >= SET.thrSp) return 'var(--warning)'; return 'var(--alert)'; }
+
+/* Device timestamps are uptime seconds, not clock time. Anchor them to the
+   moment the latest reading arrived so charts and alerts show real local times. */
+function wallTime(ts) { const base = S.lastDataAt || Date.now(), ref = (S.anchorTs == null ? ts : S.anchorTs); return new Date(base - (ref - ts) * 1000); }
+function fmtTime(ts) { return wallTime(ts).toLocaleTimeString('en-US', { hour12: false }); }
+
+/* ===================== Session statistics ===================== */
+function updStats() {
+    const ids = ['stHrAvg', 'stHrMin', 'stHrMax', 'stSpAvg', 'stCnt'];
+    const h = S.hist;
+    if (!h.length) { ids.forEach(id => { const el = document.getElementById(id); if (el) el.textContent = id === 'stCnt' ? '0' : '--'; }); return; }
+    const hrs = h.map(v => v.heart_rate).filter(x => typeof x === 'number' && x > 0);
+    const sps = h.map(v => v.spo2).filter(x => typeof x === 'number' && x > 0);
+    const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = (v == null ? '--' : v); };
+    set('stHrAvg', avg(hrs) == null ? null : avg(hrs) + ' bpm');
+    set('stHrMin', hrs.length ? Math.min.apply(null, hrs) + ' bpm' : null);
+    set('stHrMax', hrs.length ? Math.max.apply(null, hrs) + ' bpm' : null);
+    set('stSpAvg', avg(sps) == null ? null : avg(sps) + '%');
+    set('stCnt', h.length);
+}
+
+/* ===================== Canvas: main ECG scope ===================== */
+class ECGRender {
+    constructor(cvs) {
+        this.c = cvs; this.x = cvs.getContext('2d');
+        this.buf = []; this.ph = 0;
+        this.hr = 78; this.lo = false; this.run = false;
+        this.cw = 0; this.ch = 0;
+        this.mode = 'idle';
+        this.liveCap = 150;
+        this.lastBeatFlagAt = 0;
+    }
+    pushReal(val) {
+        const range = ECG_MAX - ECG_MIN;
+        const clamped = Math.max(0, Math.min(1, (val - ECG_MIN) / range));
+        const norm = clamped * 2 - 1;
+        this.buf.push(norm);
+        if (this.buf.length > this.liveCap) this.buf.shift();
+    }
+    maybeBeepLive() {
+        if (this.mode !== 'live' || this.hr <= 0) return;
+        const now = Date.now(), intervalMs = 60000 / this.hr;
+        if (now - this.lastBeatFlagAt > intervalMs) { this.lastBeatFlagAt = now; playBeat(); }
+    }
+    grid() {
+        const x = this.x, w = this.cw, h = this.ch;
+        x.strokeStyle = T.gridMinor; x.lineWidth = .5;
+        for (let i = 0; i <= w; i += 12) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+        for (let i = 0; i <= h; i += 12) { x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
+        x.strokeStyle = T.gridMajor;
+        for (let i = 0; i <= w; i += 60) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, h); x.stroke(); }
+        for (let i = 0; i <= h; i += 60) { x.beginPath(); x.moveTo(0, i); x.lineTo(w, i); x.stroke(); }
+    }
+    trace() {
+        const x = this.x, buf = this.buf, w = this.cw, h = this.ch;
+        if (buf.length < 2) return;
+        const my = h * .52, amp = h * .38, sx = w / this.liveCap;
+        x.save(); x.shadowColor = T.trace; x.shadowBlur = 12;
+        x.strokeStyle = T.trace; x.lineWidth = 2.2; x.lineJoin = 'round'; x.lineCap = 'round';
+        x.beginPath();
+        for (let i = 0; i < buf.length; i++) { const px = i * sx, py = my - buf[i] * amp; if (i === 0) x.moveTo(px, py); else x.lineTo(px, py); }
+        x.stroke(); x.restore();
+        x.strokeStyle = hexA(T.trace, .4); x.lineWidth = 1; x.lineJoin = 'round';
+        x.beginPath();
+        for (let i = 0; i < buf.length; i++) { const px = i * sx, py = my - buf[i] * amp; if (i === 0) x.moveTo(px, py); else x.lineTo(px, py); }
+        x.stroke();
+        const lx = (buf.length - 1) * sx, ly = my - buf[buf.length - 1] * amp;
+        x.save(); x.shadowColor = T.trace; x.shadowBlur = 18;
+        x.beginPath(); x.arc(lx, ly, 3.5, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill(); x.restore();
+    }
+    render() {
+        if (!this.run) return;
+        this.x.clearRect(0, 0, this.cw, this.ch); this.grid();
+        if (!this.lo) { this.maybeBeepLive(); this.trace(); }
+        requestAnimationFrame(() => this.render());
+    }
+    resize() {
+        const r = this.c.parentElement.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+        this.c.width = r.width * d; this.c.height = r.height * d;
+        this.c.style.width = r.width + 'px'; this.c.style.height = r.height + 'px';
+        this.x.setTransform(d, 0, 0, d, 0, 0); this.cw = r.width; this.ch = r.height;
+    }
+    start() { this.run = true; this.render(); }
+}
+
+/* ===================== Canvas: mini ECG ===================== */
+class MiniECG {
+    constructor(cvs) {
+        this.c = cvs; this.x = cvs.getContext('2d');
+        this.buf = []; this.max = 120; this.run = false; this.cw = 0; this.ch = 0;
+        this.minVal = null; this.maxVal = null;
+    }
+    push(val) {
+        this.buf.push(val);
+        if (this.buf.length > this.max) this.buf.shift();
+        if (this.minVal === null) { this.minVal = val - 50; this.maxVal = val + 50; }
+        if (val < this.minVal) this.minVal = val - 20;
+        if (val > this.maxVal) this.maxVal = val + 20;
+    }
+    render() {
+        if (!this.run) return;
+        const x = this.x, buf = this.buf, w = this.cw, h = this.ch;
+        x.clearRect(0, 0, w, h);
+        if (buf.length < 2 || this.minVal === null) { requestAnimationFrame(() => this.render()); return; }
+        const range = Math.max(1, this.maxVal - this.minVal);
+        const sx = w / this.max;
+        x.beginPath();
+        for (let i = 0; i < buf.length; i++) { const px = i * sx, py = h - ((buf[i] - this.minVal) / range) * (h - 8) - 4; if (i === 0) x.moveTo(px, py); else x.lineTo(px, py); }
+        x.lineTo((buf.length - 1) * sx, h); x.lineTo(0, h); x.closePath();
+        const grad = x.createLinearGradient(0, 0, 0, h);
+        grad.addColorStop(0, hexA(T.trace, .15)); grad.addColorStop(1, hexA(T.trace, 0));
+        x.fillStyle = grad; x.fill();
+        x.strokeStyle = T.trace; x.lineWidth = 1.5; x.lineJoin = 'round';
+        x.beginPath();
+        for (let i = 0; i < buf.length; i++) { const px = i * sx, py = h - ((buf[i] - this.minVal) / range) * (h - 8) - 4; if (i === 0) x.moveTo(px, py); else x.lineTo(px, py); }
+        x.stroke();
+        const lx = (buf.length - 1) * sx, ly = h - ((buf[buf.length - 1] - this.minVal) / range) * (h - 8) - 4;
+        x.beginPath(); x.arc(lx, ly, 2.5, 0, Math.PI * 2); x.fillStyle = '#fff'; x.fill();
+        requestAnimationFrame(() => this.render());
+    }
+    resize() {
+        const r = this.c.parentElement.getBoundingClientRect(), d = window.devicePixelRatio || 1;
+        this.c.width = r.width * d; this.c.height = r.height * d;
+        this.c.style.width = r.width + 'px'; this.c.style.height = r.height + 'px';
+        this.x.setTransform(d, 0, 0, d, 0, 0); this.cw = r.width; this.ch = r.height;
+    }
+    start() { this.run = true; this.render(); }
+}
+
+/* ===================== Charts ===================== */
+function initChart() {
+    const ctx = document.getElementById('hChart').getContext('2d');
+    hChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [
+            { label: 'ECG (%)', data: [], borderColor: '#00ff88', backgroundColor: 'rgba(0,255,136,.06)', fill: true, tension: .35, pointRadius: 1.5, pointBackgroundColor: '#00ff88', pointBorderColor: 'transparent', borderWidth: 2 },
+            { label: 'Heart rate (bpm)', data: [], borderColor: '#ff3b5c', backgroundColor: 'rgba(255,59,92,.03)', fill: false, tension: .35, pointRadius: 2, pointBackgroundColor: '#ff3b5c', pointBorderColor: 'transparent', borderWidth: 1.5, borderDash: [3, 3], yAxisID: 'y1' },
+            { label: 'SpO2 (%)', data: [], borderColor: '#00e5c7', backgroundColor: 'rgba(0,229,199,.03)', fill: false, tension: .35, pointRadius: 2, pointBackgroundColor: '#00e5c7', pointBorderColor: 'transparent', borderWidth: 1.5, borderDash: [5, 2], yAxisID: 'y3' }
+        ] },
+        options: {
+            responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false },
+            plugins: {
+                legend: { labels: { color: '#7a8ba8', font: { family: 'DM Sans', size: 11 }, boxWidth: 12, padding: 14 } },
+                tooltip: { backgroundColor: 'rgba(6,11,24,.95)', titleColor: '#e8ecf1', bodyColor: '#7a8ba8', borderColor: 'rgba(0,229,199,.12)', borderWidth: 1, padding: 12, cornerRadius: 10, titleFont: { family: 'Space Grotesk', weight: '600' }, bodyFont: { family: 'DM Sans' } }
+            },
+            scales: {
+                x: { ticks: { color: '#6b7c9c', font: { family: 'DM Sans', size: 10 }, maxRotation: 0, maxTicksLimit: 10 }, grid: { color: 'rgba(74,90,120,.08)' } },
+                y: { position: 'left', ticks: { color: '#00ff88', font: { family: 'DM Sans', size: 10 } }, grid: { color: 'rgba(74,90,120,.08)' }, title: { display: true, text: 'ECG (%)', color: '#00ff88', font: { family: 'DM Sans', size: 11 } }, min: 0, max: 100 },
+                y1: { position: 'right', ticks: { color: '#ff3b5c', font: { family: 'DM Sans', size: 10 } }, grid: { drawOnChartArea: false }, title: { display: true, text: 'HR (bpm)', color: '#ff3b5c', font: { family: 'DM Sans', size: 11 } }, min: 40, max: 180 },
+                y3: { display: false, min: 80, max: 100 }
+            }
+        }
+    });
+}
+function updChart(d) {
+    if (!hChart) return;
+    const s = d.slice(-(S.range || 60));
+    hChart.data.labels = s.map(v => fmtTime(v.timestamp));
+    hChart.data.datasets[0].data = s.map(v => ecgToPercent(v.ecg));
+    hChart.data.datasets[1].data = s.map(v => v.heart_rate);
+    hChart.data.datasets[2].data = s.map(v => v.spo2);
+    hChart.update('none');
+    document.getElementById('hCnt').textContent = d.length + ' points';
+}
+function initEcgHistChart() {
+    const ctx = document.getElementById('ecgHistChart').getContext('2d');
+    ecgHistChart = new Chart(ctx, {
+        type: 'line',
+        data: { labels: [], datasets: [
+            { label: 'ECG (%)', data: [], borderColor: '#00ff88', backgroundColor: 'rgba(0,255,136,.08)', fill: true, tension: .3, pointRadius: 0, borderWidth: 2 }
+        ] },
+        options: {
+            responsive: true, maintainAspectRatio: false, animation: false,
+            plugins: {
+                legend: { display: false },
+                tooltip: { backgroundColor: 'rgba(6,11,24,.95)', titleColor: '#e8ecf1', bodyColor: '#00ff88', borderColor: 'rgba(0,255,136,.15)', borderWidth: 1, padding: 12, cornerRadius: 10, titleFont: { family: 'Space Grotesk', weight: '600' }, bodyFont: { family: 'DM Sans' } }
+            },
+            scales: {
+                x: { ticks: { color: '#6b7c9c', font: { family: 'DM Sans', size: 10 }, maxRotation: 0, maxTicksLimit: 12 }, grid: { color: 'rgba(74,90,120,.06)' } },
+                y: { min: 0, max: 100, ticks: { color: '#00ff88', font: { family: 'DM Sans', size: 10 } }, grid: { color: 'rgba(74,90,120,.08)' }, title: { display: true, text: 'ECG (%)', color: '#00ff88', font: { family: 'DM Sans', size: 11 } } }
+            }
+        }
+    });
+}
+function updEcgHistChart(d) {
+    if (!ecgHistChart) return;
+    const s = d.slice(-120);
+    ecgHistChart.data.labels = s.map(v => fmtTime(v.timestamp));
+    ecgHistChart.data.datasets[0].data = s.map(v => ecgToPercent(v.ecg));
+    ecgHistChart.update('none');
+    document.getElementById('eCnt').textContent = d.length + ' points';
+}
+function applyChartTheme() {
+    const c = T;
+    [hChart, ecgHistChart].forEach(ch => {
+        if (!ch) return;
+        if (ch.options.plugins.legend.labels) ch.options.plugins.legend.labels.color = c.muted;
+        Object.keys(ch.options.scales).forEach(k => {
+            const sc = ch.options.scales[k];
+            const ax = k === 'y' ? c.axis.ecg : (k === 'y1' ? c.axis.hr : (k === 'y3' ? c.axis.sp : c.tick));
+            if (sc.ticks) sc.ticks.color = ax;
+            if (sc.grid) sc.grid.color = c.chartGrid;
+            if (sc.title && sc.title.display) sc.title.color = ax;
+        });
+        ch.update('none');
+    });
+}
+
+/* ===================== Vitals ===================== */
+function updVitals(d) {
+    const raw = d.ecg, hr = d.heart_rate, sp = d.spo2, lo = !!d.leads_off;
+
+    if (typeof hr === 'number') {
+        const hrE = document.getElementById('hrV');
+        animV(hrE, S.prev.hr || hr, hr, 400); hrE.style.color = hrCol(hr); S.prev.hr = hr;
+        const hs = hrStat(hr), hb = document.getElementById('hrS'); hb.textContent = hs.t; hb.className = 'badge ' + hs.c;
+        const b = document.getElementById('hrB');
+        b.style.width = Math.min(100, Math.max(0, (hr - 40) / 140 * 100)) + '%';
+        b.style.background = hrCol(hr);
+        document.getElementById('eBpm').textContent = hr;
+        document.getElementById('eBpm').style.color = hrCol(hr);
+        document.documentElement.style.setProperty('--bd', Math.max(.3, 60 / Math.max(30, hr)) + 's');
+        document.title = Math.round(hr) + ' bpm - CardioVision';
+    }
+    if (typeof raw === 'number' && raw >= 0) {
+        const pct = ecgToPercent(raw);
+        const ecgE = document.getElementById('ecgV');
+        animV(ecgE, S.prev.ecg == null ? pct : S.prev.ecg, pct, 400, 1);
+        S.prev.ecg = pct;
+        if (miniEcg) miniEcg.push(raw);
+        if (ecg && !lo) ecg.pushReal(raw);
+    }
+    if (typeof sp === 'number') {
+        const spE = document.getElementById('spV');
+        animV(spE, S.prev.sp == null ? sp : S.prev.sp, sp, 400, 0); spE.style.color = spCol(sp); S.prev.sp = sp;
+        const ss = spStat(sp), sb = document.getElementById('spS'); sb.textContent = ss.t; sb.className = 'badge ' + ss.c;
+        const b = document.getElementById('spB');
+        b.style.width = Math.min(100, Math.max(0, (sp - 85) / 15 * 100)) + '%';
+        b.style.background = spCol(sp);
+    }
+    document.getElementById('loOv').classList.toggle('hidden', !lo);
+}
+
+/* ===================== Browser-side alerts ===================== */
+function notifyUser(desc, value) {
+    if (!SET.notify || typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    try { new Notification('CardioVision alert', { body: desc + ' (' + value + ')' }); } catch (e) {}
+}
+function persistLocalAlerts() { try { localStorage.setItem('cv2_local_alerts', JSON.stringify(Object.entries(S.localAlerts).slice(-30))); } catch (e) {} }
+function loadLocalAlerts() { try { const a = JSON.parse(lsGet('cv2_local_alerts', '[]')); if (Array.isArray(a)) a.forEach(p => { S.localAlerts[p[0]] = p[1]; }); } catch (e) {} }
+function pushLocalAlert(type, desc, value, ts) {
+    const id = type + '-' + ts;
+    if (S.localAlerts[id]) return;
+    S.localAlerts[id] = { type: type, desc: desc, value: value, timestamp: ts, acknowledged: false, local: true };
+    persistLocalAlerts(); renderAlerts();
+    toast(desc + ' — value ' + value, 'e'); alertBeep(); notifyUser(desc, value);
+}
+function checkLocal(d) {
+    if (!SET.localAlerts) return;
+    const ts = d.timestamp || Math.floor(Date.now() / 1000), hr = d.heart_rate, sp = d.spo2;
+    const bad = {
+        hrHi: typeof hr === 'number' && hr > 0 && hr > SET.thrHrHigh,
+        hrLo: typeof hr === 'number' && hr > 0 && hr < SET.thrHrLow,
+        spLo: typeof sp === 'number' && sp > 0 && sp < SET.thrSp
+    };
+    if (bad.hrHi && !S.prevBad.hrHi) pushLocalAlert('local_high_heart_rate', 'High heart rate (browser)', hr, ts);
+    if (bad.hrLo && !S.prevBad.hrLo) pushLocalAlert('local_low_heart_rate', 'Low heart rate (browser)', hr, ts);
+    if (bad.spLo && !S.prevBad.spLo) pushLocalAlert('local_low_spo2', 'Low blood oxygen (browser)', sp, ts);
+    if (!bad.hrHi && !bad.hrLo && (S.prevBad.hrHi || S.prevBad.hrLo)) toast('Heart rate back in range', 's');
+    if (!bad.spLo && S.prevBad.spLo) toast('SpO2 back in range', 's');
+    S.prevBad = bad;
+}
+function renderAlerts() {
+    const c = document.getElementById('aList');
+    const entries = [];
+    Object.keys(S.alerts).forEach(k => entries.push({ id: k, a: S.alerts[k], local: false }));
+    Object.keys(S.localAlerts).forEach(k => entries.push({ id: k, a: S.localAlerts[k], local: true }));
+    const un = entries.filter(e => !e.a.acknowledged).length;
+    document.getElementById('aCnt').textContent = un;
+    let list = entries;
+    if (S.filter === 'active') list = entries.filter(e => !e.a.acknowledged);
+    if (S.filter === 'acked') list = entries.filter(e => e.a.acknowledged);
+    list = list.slice().sort((x, y) => ((y.a.timestamp || 0) - (x.a.timestamp || 0))).slice(0, 60);
+    if (!list.length) {
+        c.innerHTML = '<div class="empty"><i class="fa-solid fa-shield-halved"></i><p>' + (S.filter === 'active' ? 'No active alerts' : 'No alerts yet') + '</p></div>';
+        return;
+    }
+    c.innerHTML = list.map(e => {
+        const al = e.a, ak = !!al.acknowledged, t = fmtTime(al.timestamp), ty = al.type || '';
+        let ic = 'fa-triangle-exclamation', desc = al.desc || ty.replace(/_/g, ' ');
+        if (ty === 'high_heart_rate' || ty === 'local_high_heart_rate') { ic = 'fa-heart-pulse'; desc = al.desc || 'High heart rate detected'; }
+        else if (ty === 'low_heart_rate' || ty === 'local_low_heart_rate') { ic = 'fa-heart-crack'; desc = al.desc || 'Low heart rate detected'; }
+        else if (ty === 'low_spo2' || ty === 'local_low_spo2') { ic = 'fa-lungs'; desc = al.desc || 'Low blood oxygen'; }
+        else if (ty === 'leads_off') { ic = 'fa-plug-circle-xmark'; desc = 'Electrode disconnected'; }
+        const mc = ak ? 'var(--muted)' : 'var(--alert)', fc = ak ? 'var(--muted)' : 'var(--fg)', bg = ak ? '.04' : '.1';
+        return '<div class="ac' + (ak ? ' acked' : '') + '">'
+            + '<div class="flex items-start justify-between gap-3">'
+            + '<div class="flex items-start gap-3 min-w-0">'
+            + '<div class="w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 mt-0.5" style="background:rgba(255,71,87,' + bg + ')"><i class="fa-solid ' + ic + ' text-xs" style="color:' + mc + '"></i></div>'
+            + '<div class="min-w-0"><p class="text-sm font-semibold" style="color:' + fc + '">' + esc(desc) + (e.local ? ' <span class="live-tag sim ml-1">browser</span>' : '') + '</p>'
+            + '<p class="text-xs mt-0.5" style="color:var(--muted)">Value: <span class="font-mono font-bold" style="color:' + mc + '">' + esc(al.value == null ? '--' : al.value) + '</span></p>'
+            + '<p class="text-xs mt-0.5" style="color:var(--muted)"><i class="fa-regular fa-clock mr-1"></i>' + t + '</p></div></div>'
+            + (ak ? '<span class="text-xs flex-shrink-0" style="color:var(--muted)"><i class="fa-solid fa-check"></i></span>'
+                  : '<button class="ack-btn flex-shrink-0" onclick="ackAlert(\'' + e.id + '\',' + (e.local ? 'true' : 'false') + ')">Ack</button>')
+            + '</div></div>';
+    }).join('');
+}
+function ackAlert(id, local) {
+    if (local) {
+        if (S.localAlerts[id]) { S.localAlerts[id].acknowledged = true; persistLocalAlerts(); renderAlerts(); toast('Alert acknowledged', 's'); }
+        return;
+    }
+    if (!db || !activePatientPath) {
+        if (S.alerts[id]) { S.alerts[id].acknowledged = true; renderAlerts(); }
+        return;
+    }
+    db.ref(activePatientPath + '/alerts/' + id + '/acknowledged').set(true)
+        .then(() => toast('Alert acknowledged', 's'))
+        .catch(() => { if (S.alerts[id]) { S.alerts[id].acknowledged = true; renderAlerts(); } toast('Acknowledged locally (write restricted)', 'i'); });
+}
+function ackAll() {
+    let n = 0;
+    Object.keys(S.localAlerts).forEach(k => { if (!S.localAlerts[k].acknowledged) { S.localAlerts[k].acknowledged = true; n++; } });
+    persistLocalAlerts();
+    const devs = Object.keys(S.alerts).filter(k => !S.alerts[k].acknowledged);
+    devs.forEach(k => {
+        S.alerts[k].acknowledged = true; n++;
+        if (db && activePatientPath) db.ref(activePatientPath + '/alerts/' + k + '/acknowledged').set(true).catch(() => {});
+    });
+    renderAlerts();
+    toast(n ? n + ' alert(s) acknowledged' : 'Nothing to acknowledge', n ? 's' : 'i');
+}
+
+/* ===================== Connection / diagnostics ===================== */
+function connChip(mode) {
+    const d = document.getElementById('cDot'), t = document.getElementById('cTxt');
+    if (mode === 'demo') { d.className = 'dot off'; t.textContent = 'Demo'; t.style.color = 'var(--warning)'; return; }
+    const on = mode === 'live';
+    d.className = 'dot ' + (on ? 'on' : 'off');
+    t.textContent = on ? 'Live' : 'Offline';
+    t.style.color = on ? 'var(--success)' : 'var(--alert)';
+}
+function setConn(on) { fbConnected = on; connChip(on ? 'live' : 'off'); }
+function setTraceTag(mode) {
+    const el = document.getElementById('traceTag');
+    if (mode === 'live') { el.textContent = 'Live signal'; el.className = 'live-tag live'; }
+    else if (mode === 'sim') { el.textContent = 'Demo signal'; el.className = 'live-tag sim'; }
+    else { el.textContent = 'Waiting for signal'; el.className = 'live-tag sim'; }
+}
+function showDiag(msg) {
+    document.getElementById('diagMsg').textContent = msg;
+    document.getElementById('diagBanner').classList.remove('hidden');
+}
+
+/* ===================== Data pipeline ===================== */
+function handleReading(cur) {
+    S.cur = cur;
+    S.lastDataAt = Date.now(); S.anchorTs = cur.timestamp;
+    document.getElementById('lsV').textContent = new Date().toLocaleTimeString('en-US', { hour12: false });
+    document.getElementById('pathV').textContent = Demo.on ? 'demo (local simulation)' : (activePatientPath || '--');
+    ecg.hr = cur.heart_rate || 0;
+    ecg.lo = !!cur.leads_off;
+    ecg.mode = 'live'; setTraceTag(Demo.on ? 'sim' : 'live');
+    updVitals(cur);
+    checkLocal(cur);
+}
+function pushHist(cur) {
+    if (S.seen.has(cur.timestamp)) return;
+    S.seen.add(cur.timestamp);
+    if (S.seen.size > 5000) S.seen = new Set(Array.from(S.seen).slice(-2000));
+    S.hist.push({ ecg: cur.ecg, heart_rate: cur.heart_rate, spo2: cur.spo2, timestamp: cur.timestamp });
+    if (S.hist.length > 400) S.hist.shift();
+    updChart(S.hist); updEcgHistChart(S.hist);
+}
+
+/* ===================== Firebase ===================== */
+function startFB() {
+    if (!db) return;
+    db.ref('.info/connected').on('value', snap => {
+        if (snap.val() === true) { if (!fbConnected) toast('Connected to Firebase RTDB', 's'); setConn(true); }
+        else setConn(false);
+    });
+    db.ref('heart_patient').once('value').then(snap => {
+        if (!snap.exists()) { showDiag('Path "heart_patient" does not exist or is empty — rules may block reads.'); toast('No data found at /heart_patient', 'e'); return; }
+        const ids = Object.keys(snap.val());
+        if (!ids.length) { showDiag('heart_patient exists but has no child nodes.'); return; }
+        fillPatientSelect(ids);
+    }).catch(err => {
+        console.error('Discovery error:', err);
+        const msg = (err && err.message) || String(err);
+        if (msg.indexOf('Permission denied') > -1) showDiag('Permission denied — your Firebase rules block reads. See the fix below.');
+        else showDiag('Error reading heart_patient: ' + msg);
+        toast('Firebase read failed — see diagnostics', 'e');
+    });
+}
+function fillPatientSelect(ids) {
+    const sel = document.getElementById('patSel');
+    sel.innerHTML = '';
+    ids.forEach(id => { const o = document.createElement('option'); o.value = id; o.textContent = id; sel.appendChild(o); });
+    const remembered = lsGet('cv2_patient', '');
+    sel.value = ids.indexOf(remembered) > -1 ? remembered : ids[0];
+    sel.addEventListener('change', () => selectPatient(sel.value));
+    selectPatient(sel.value);
+}
+function selectPatient(pid) {
+    if (!pid) return;
+    if (activePatientPath && db) db.ref(activePatientPath).off('value');
+    activePatientPath = 'heart_patient/' + pid;
+    try { localStorage.setItem('cv2_patient', pid); } catch (e) {}
+    S.hist = []; S.seen.clear(); S.alerts = {}; S.cur = {}; S.prev = {}; S.prevBad = {};
+    updChart(S.hist); updEcgHistChart(S.hist); updStats(); renderAlerts();
+    toast('Monitoring patient: ' + pid, 'i');
+    attachPatientListener(activePatientPath);
+}
+function attachPatientListener(path) {
+    db.ref(path).on('value', snap => {
+        if (!snap.exists()) { toast('Patient data removed', 'e'); return; }
+        if (S.paused) { S.pending = snap.val(); return; }
+        if (Demo.on) return; /* demo takes precedence while active */
+        processPatient(snap.val());
+    }, err => { console.error('Patient listener error:', err); toast('Lost connection to patient data', 'e'); });
+}
+function processPatient(d) {
+    if (d.current) { handleReading(d.current); pushHist(d.current); }
+    if (d.history) {
+        const arr = Object.values(d.history).sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+        arr.forEach(h => { if (typeof h.ecg === 'number' && h.ecg >= 0 && !h.leads_off) ecg.pushReal(h.ecg); });
+        const uniq = arr.filter(h => !S.seen.has(h.timestamp));
+        if (uniq.length) {
+            uniq.forEach(h => S.seen.add(h.timestamp));
+            S.hist = S.hist.concat(uniq).slice(-400);
+            S.hist.sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+            updChart(S.hist); updEcgHistChart(S.hist); updStats();
+        }
+    }
+    if (d.alerts) {
+        const prevUn = Object.keys(S.alerts).filter(k => !S.alerts[k].acknowledged).length;
+        S.alerts = d.alerts; renderAlerts();
+        const un = Object.keys(d.alerts).filter(k => !d.alerts[k].acknowledged).length;
+        if (un > prevUn) {
+            toast('New alert received', 'e'); alertBeep();
+            const sorted = Object.keys(d.alerts).sort((x, y) => ((d.alerts[y].timestamp || 0) - (d.alerts[x].timestamp || 0)));
+            const last = d.alerts[sorted[0]];
+            if (last) notifyUser(String(last.type || 'alert').replace(/_/g, ' '), last.value);
+        }
+    }
+    if (d.device_status) { S.dev = d.device_status; updDev(d.device_status); }
+}
+function updDev(d) {
+    updStale();
+    const r = d.wifi_rssi;
+    document.getElementById('rssiV').textContent = (typeof r === 'number') ? r + ' dBm' : '-- dBm';
+    let ab = 0; if (r >= -50) ab = 4; else if (r >= -60) ab = 3; else if (r >= -70) ab = 2; else if (r >= -80) ab = 1;
+    document.querySelectorAll('#wfB span').forEach((b, i) => b.classList.toggle('on', i < ab));
+    if (!Demo.on && activePatientPath) document.getElementById('pathV').textContent = activePatientPath;
+}
+
+/* ===================== Demo data simulator ===================== */
+const Demo = {
+    on: false, raf: null, last: 0, upt: 0, hr: 72, sp: 97, phase: 0, lastSec: -1, spikeUntil: 0, dipUntil: 0, nextEvent: 25,
+    start() {
+        if (this.on) return;
+        this.on = true;
+        this.last = performance.now();
+        document.getElementById('demoBadge').classList.remove('hidden');
+        document.getElementById('demoBtn').classList.add('on');
+        S.dev = { wifi_rssi: -55 }; updDev(S.dev);
+        connChip('demo');
+        this.loop();
+        toast('Demo data running — live Firebase updates are paused while demo is on', 'i');
+    },
+    stop() {
+        if (!this.on) return;
+        this.on = false;
+        if (this.raf) cancelAnimationFrame(this.raf);
+        document.getElementById('demoBadge').classList.add('hidden');
+        document.getElementById('demoBtn').classList.remove('on');
+        setTraceTag('idle');
+        connChip(fbConnected ? 'live' : 'off');
+        toast('Demo stopped — live data resumes if connected', 'i');
+    },
+    toggle() { this.on ? this.stop() : this.start(); },
+    loop() {
+        if (!this.on) return;
+        const now = performance.now(), dt = Math.min(.1, (now - this.last) / 1000);
+        this.last = now; this.upt += dt;
+        if (this.upt > this.nextEvent) {
+            if (Math.random() < .5) this.spikeUntil = this.upt + 8 + Math.random() * 6;
+            else this.dipUntil = this.upt + 6 + Math.random() * 4;
+            this.nextEvent = this.upt + 35 + Math.random() * 30;
+        }
+        const targetHr = this.upt < this.spikeUntil ? 112 + Math.sin(this.upt * 2) * 6 : 70 + Math.sin(this.upt / 30) * 9;
+        this.hr += (targetHr - this.hr) * Math.min(1, dt * 1.5);
+        const targetSp = this.upt < this.dipUntil ? 90.5 + Math.sin(this.upt * 1.3) * .8 : 97.5 + Math.sin(this.upt / 20) * 1.2;
+        this.sp += (targetSp - this.sp) * Math.min(1, dt * .8);
+        this.phase = (this.phase + this.hr / 60 * dt) % 1;
+        const raw = this.wave();
+        const sec = Math.floor(this.upt);
+        const cur = { ecg: Math.round(raw), heart_rate: Math.round(this.hr), spo2: Math.round(this.sp), leads_off: false, timestamp: sec };
+        handleReading(cur);
+        if (sec !== this.lastSec) { this.lastSec = sec; pushHist(cur); updStats(); updStale(); }
+        this.raf = requestAnimationFrame(() => this.loop());
+    },
+    wave() {
+        const p = this.phase;
+        const g = (c, w, a) => a * Math.exp(-Math.pow((p - c) / w, 2));
+        let v = 0;
+        v += g(.12, .03, .18);   /* P */
+        v += g(.24, .012, -.12); /* Q */
+        v += g(.27, .016, 1.0);  /* R */
+        v += g(.31, .014, -.28); /* S */
+        v += g(.45, .05, .32);   /* T */
+        v += (Math.random() - .5) * .03;
+        v += Math.sin(this.upt * .7) * .02;
+        return 1725 + v * 260;
+    }
+};
+
+/* ===================== Freeze / fullscreen / export / print ===================== */
+function togglePause() {
+    S.paused = !S.paused;
+    document.getElementById('pausedOv').classList.toggle('hidden', !S.paused);
+    const b = document.getElementById('freezeBtn');
+    b.classList.toggle('on', S.paused);
+    b.innerHTML = '<i class="fa-solid ' + (S.paused ? 'fa-play' : 'fa-pause') + '"></i>';
+    if (!S.paused && S.pending) { const p = S.pending; S.pending = null; if (!Demo.on) processPatient(p); }
+    toast(S.paused ? 'Display frozen — data still loads in background' : 'Display resumed', 'i');
+}
+function toggleFs() {
+    const box = document.getElementById('ecgBox');
+    if (!document.fullscreenElement) { if (box.requestFullscreen) box.requestFullscreen().catch(() => toast('Fullscreen not available', 'e')); }
+    else document.exitFullscreen();
+}
+function exportCSV() {
+    if (!S.hist.length) { toast('No data to export yet', 'e'); return; }
+    const rows = [['time_iso', 'time_local', 'uptime_s', 'ecg_raw', 'ecg_percent', 'heart_rate', 'spo2']];
+    S.hist.slice().sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)).forEach(v => {
+        const w = wallTime(v.timestamp);
+        rows.push([w.toISOString(), w.toLocaleTimeString('en-US', { hour12: false }), v.timestamp, v.ecg, ecgToPercent(v.ecg).toFixed(1), v.heart_rate == null ? '' : v.heart_rate, v.spo2 == null ? '' : v.spo2]);
+    });
+    const csv = rows.map(r => r.join(',')).join('\n');
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+    a.download = 'cardiovision_history.csv';
+    a.click();
+    toast('CSV exported (' + S.hist.length + ' rows)', 's');
+}
+function printReport() {
+    const cur = S.cur || {}, w = new Date();
+    const hrs = S.hist.map(v => v.heart_rate).filter(x => typeof x === 'number' && x > 0);
+    const sps = S.hist.map(v => v.spo2).filter(x => typeof x === 'number' && x > 0);
+    const avg = a => a.length ? Math.round(a.reduce((x, y) => x + y, 0) / a.length) : null;
+    const ent = [];
+    Object.keys(S.alerts).forEach(k => ent.push(S.alerts[k]));
+    Object.keys(S.localAlerts).forEach(k => ent.push(S.localAlerts[k]));
+    ent.sort((a, b) => ((b.timestamp || 0) - (a.timestamp || 0)));
+    const ai = S.lastAI;
+    let html = '<h1>CardioVision — monitoring snapshot</h1>'
+        + '<p class="meta">Patient: ' + esc(activePatientPath ? activePatientPath.split('/')[1] : (Demo.on ? 'demo' : 'unknown')) + ' &nbsp;|&nbsp; Generated: ' + w.toLocaleString() + '</p>'
+        + '<h2>Current readings</h2><table><tr><th>Heart rate</th><th>SpO2</th><th>ECG signal</th><th>Electrodes</th></tr>'
+        + '<tr><td>' + (cur.heart_rate == null ? '--' : cur.heart_rate + ' bpm') + '</td>'
+        + '<td>' + (cur.spo2 == null ? '--' : cur.spo2 + '%') + '</td>'
+        + '<td>' + (typeof cur.ecg === 'number' ? ecgToPercent(cur.ecg).toFixed(1) + '%' : '--') + '</td>'
+        + '<td>' + (cur.leads_off ? 'Off' : 'Connected') + '</td></tr></table>'
+        + '<h2>Session statistics (' + S.hist.length + ' samples)</h2>'
+        + '<table><tr><th>Avg HR</th><th>Min HR</th><th>Max HR</th><th>Avg SpO2</th></tr><tr>'
+        + '<td>' + (avg(hrs) == null ? '--' : avg(hrs) + ' bpm') + '</td>'
+        + '<td>' + (hrs.length ? Math.min.apply(null, hrs) + ' bpm' : '--') + '</td>'
+        + '<td>' + (hrs.length ? Math.max.apply(null, hrs) + ' bpm' : '--') + '</td>'
+        + '<td>' + (avg(sps) == null ? '--' : avg(sps) + '%') + '</td></tr></table>'
+        + '<h2>Recent alerts</h2>'
+        + (ent.length ? '<table><tr><th>Time</th><th>Alert</th><th>Value</th><th>Status</th></tr>'
+            + ent.slice(0, 8).map(a => '<tr><td>' + fmtTime(a.timestamp) + '</td><td>' + esc((a.desc || a.type || '').replace(/_/g, ' ')) + '</td><td>' + esc(a.value == null ? '--' : a.value) + '</td><td>' + (a.acknowledged ? 'Acknowledged' : 'Open') + '</td></tr>').join('') + '</table>'
+            : '<p>No alerts recorded.</p>')
+        + (ai ? '<h2>Last AI analysis</h2><p><b>Urgency:</b> ' + esc(ai.urgency || '') + '<br><b>Summary:</b> ' + esc(ai.summary || '') + '</p>' : '')
+        + '<p class="foot">Hobby-grade sensors, not a medical device. This snapshot is informational only and is not a diagnosis. Generated locally in the browser — no data left this device.</p>';
+    const el = document.getElementById('printReport');
+    el.innerHTML = html;
+    window.print();
+}
+
+/* ===================== Settings modal ===================== */
+function openSettings() {
+    document.getElementById('setModal').classList.remove('hidden');
+    document.getElementById('setProvider').value = SET.provider;
+    document.getElementById('setModel').value = SET.model;
+    document.getElementById('setKey').value = SET.key;
+    document.getElementById('setBase').value = SET.base;
+    document.getElementById('setThrHrHigh').value = SET.thrHrHigh;
+    document.getElementById('setThrHrLow').value = SET.thrHrLow;
+    document.getElementById('setThrSp').value = SET.thrSp;
+    document.getElementById('setLocal').checked = !!SET.localAlerts;
+    document.getElementById('setNotify').checked = !!SET.notify;
+    document.getElementById('setVolume').value = SET.volume;
+    document.getElementById('setFb').value = SET.fbConfig;
+    updProviderFields();
+}
+function closeSettings() { document.getElementById('setModal').classList.add('hidden'); }
+function updProviderFields() {
+    const p = document.getElementById('setProvider').value;
+    document.getElementById('baseWrap').classList.toggle('hidden', p !== 'custom');
+    document.getElementById('setModel').placeholder = MODEL_FALLBACKS[p] || 'model name';
+}
+function saveSettingsFromModal() {
+    SET.provider = document.getElementById('setProvider').value;
+    SET.model = document.getElementById('setModel').value.trim();
+    SET.key = document.getElementById('setKey').value.trim();
+    SET.base = document.getElementById('setBase').value.trim();
+    SET.thrHrHigh = parseInt(document.getElementById('setThrHrHigh').value, 10) || 120;
+    SET.thrHrLow = parseInt(document.getElementById('setThrHrLow').value, 10) || 50;
+    SET.thrSp = parseInt(document.getElementById('setThrSp').value, 10) || 90;
+    SET.localAlerts = document.getElementById('setLocal').checked;
+    SET.notify = document.getElementById('setNotify').checked;
+    SET.volume = parseInt(document.getElementById('setVolume').value, 10) || 60;
+    const fb = document.getElementById('setFb').value.trim();
+    const fbChanged = fb !== SET.fbConfig;
+    SET.fbConfig = fb;
+    saveSettings(); applyAiMode(); closeSettings();
+    if (SET.notify && typeof Notification !== 'undefined' && Notification.permission === 'default') Notification.requestPermission().catch(() => {});
+    if (fbChanged) { toast('Firebase config saved — reloading', 'i'); setTimeout(() => location.reload(), 700); return; }
+    toast('Settings saved', 's');
+}
+function resetSettings() {
+    try { localStorage.removeItem('cv2_settings'); localStorage.removeItem('cv2_local_alerts'); } catch (e) {}
+    SET = loadSettings(); saveSettings(); closeSettings(); applyAiMode();
+    toast('Settings reset', 'i');
+}
+async function testAI() {
+    const btn = document.getElementById('aiTest');
+    btn.disabled = true; btn.textContent = 'Testing...';
+    const bak = Object.assign({}, SET);
+    SET.provider = document.getElementById('setProvider').value;
+    SET.model = document.getElementById('setModel').value.trim();
+    SET.key = document.getElementById('setKey').value.trim();
+    SET.base = document.getElementById('setBase').value.trim();
+    try {
+        const r = await callAI('Reply with the JSON object {"ok":true} and nothing else.');
+        let ok = false;
+        try { ok = (parseAI(r) || {}).ok === true; } catch (e) { ok = /ok/.test(String(r)); }
+        toast(ok ? 'AI connection works' : 'AI responded unexpectedly: ' + String(r || 'empty').slice(0, 80), ok ? 's' : 'e');
+    } catch (e) { toast('AI test failed: ' + e.message, 'e'); }
+    Object.assign(SET, bak);
+    btn.disabled = false; btn.textContent = 'Test connection';
+}
+function applyAiMode() {
+    const el = document.getElementById('aiMode');
+    if (SET.key) { el.textContent = 'AI: ' + PROVIDER_LABELS[SET.provider]; el.className = 'live-tag live'; }
+    else { el.textContent = 'Offline guidance'; el.className = 'live-tag sim'; }
+}
+
+/* ===================== Keyboard ===================== */
+function keyHandler(e) {
+    const tag = ((e.target && e.target.tagName) || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || tag === 'select') { if (e.key === 'Escape') e.target.blur(); return; }
+    if (e.key === 'Escape') { closeSettings(); return; }
+    if (e.key === 'd' || e.key === 'D') Demo.toggle();
+    else if (e.key === 's' || e.key === 'S') toggleSound();
+    else if (e.key === 't' || e.key === 'T') applyTheme(themeName === 'dark' ? 'light' : 'dark');
+    else if (e.key === 'p' || e.key === 'P') togglePause();
+}
+
+/* ===================== AI health assistant =====================
+   Multi-provider (Groq / OpenAI / Anthropic / custom OpenAI-compatible).
+   No key is embedded here. If the user has not configured a key in
+   Settings, aiAnalyze() falls back to offlineTriage() below so the
+   feature still works with zero credentials. */
+const RED_FLAGS = /chest (pain|pressure|tight)|short(ness)? of breath|can'?t breathe|faint|passed out|unconscious|crushing|pain.*(left arm|jaw)|stroke|face droop|slurred/i;
+const AI_SYSTEM = `You are a cardiology triage assistant inside a home heart-monitoring dashboard. You are NOT a doctor.
+Input JSON: patient_description, sensor_readings (hobby-grade sensors, not medical grade; may be stale or electrodes off), available_doctors (array, may be empty).
+Return ONLY a JSON object, no markdown:
+{"urgency":"emergency|urgent|routine","summary":"2 sentences","possible_conditions":[{"name":"","why":""}],"specialist":"type of doctor to see","doctor_index":null or index into available_doctors,"medicines_to_discuss":[{"name":"","used_for":""}],"self_care":[""],"warning_signs":["go to emergency care if..."]}
+Rules: give possible conditions, never a certain diagnosis. medicines_to_discuss lists medicine names/classes doctors commonly use for these conditions, for information only. NEVER give doses, never tell the patient to start, stop or change a medicine. Mention interaction risk if they list medicines. Set urgency "emergency" for chest pain/pressure, fainting, severe breathlessness, stroke signs or critical vitals. Only pick doctor_index from available_doctors that fit the specialty, else null. Never invent doctors. Keep it short and plain.`;
+
+function stripFences(t) { let s = String(t || '').trim(); s = s.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, ''); return s; }
+function parseAI(t) { let s = stripFences(t); const a = s.indexOf('{'), b = s.lastIndexOf('}'); if (a > -1 && b > a) s = s.slice(a, b + 1); return JSON.parse(s); }
+async function httpErr(r) { try { const d = await r.json(); return (d.error && d.error.message) || ('HTTP ' + r.status); } catch (e) { return 'HTTP ' + r.status; } }
+
+async function callAI(prompt) {
+    const key = (SET.key || '').trim();
+    if (!key) throw new Error('No API key set');
+    if (SET.provider === 'anthropic') {
+        const r = await fetch('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', 'x-api-key': key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+            body: JSON.stringify({ model: SET.model || MODEL_FALLBACKS.anthropic, max_tokens: 1200, system: AI_SYSTEM, messages: [{ role: 'user', content: prompt }] })
+        });
+        if (!r.ok) throw new Error(await httpErr(r));
+        const d = await r.json();
+        return (d.content && d.content.filter(b => b.type === 'text').map(b => b.text).join('')) || '';
+    }
+    const base = SET.provider === 'groq' ? 'https://api.groq.com/openai/v1'
+        : SET.provider === 'openai' ? 'https://api.openai.com/v1'
+        : (SET.base || '').replace(/\/+$/, '');
+    if (!base) throw new Error('Set a base URL for the custom provider in Settings');
+    const model = SET.model || MODEL_FALLBACKS[SET.provider];
+    if (!model) throw new Error('Set a model name for the custom provider in Settings');
+    const mkBody = useJson => {
+        const b = { model: model, messages: [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: prompt }], temperature: .4 };
+        if (useJson) b.response_format = { type: 'json_object' };
+        return JSON.stringify(b);
+    };
+    const headers = { 'content-type': 'application/json', 'authorization': 'Bearer ' + key };
+    let r = await fetch(base + '/chat/completions', { method: 'POST', headers: headers, body: mkBody(true) });
+    if (r.status === 400) r = await fetch(base + '/chat/completions', { method: 'POST', headers: headers, body: mkBody(false) });
+    if (!r.ok) throw new Error(await httpErr(r));
+    const d = await r.json();
+    return (d.choices && d.choices[0] && d.choices[0].message && d.choices[0].message.content) || '';
+}
+
+async function askAI(text) {
+    const v = S.cur || {};
+    const sensor = {
+        data_is_live: !isStale(),
+        heart_rate_bpm: (typeof v.heart_rate === 'number') ? v.heart_rate : null,
+        spo2_percent: (typeof v.spo2 === 'number') ? v.spo2 : null,
+        ecg_signal_percent: (v.leads_off || typeof v.ecg !== 'number') ? null : Math.round(ecgToPercent(v.ecg)),
+        ecg_electrodes_off: !!v.leads_off,
+        thresholds: { hr_high: SET.thrHrHigh, hr_low: SET.thrHrLow, spo2_low: SET.thrSp },
+        unacknowledged_alerts: Object.values(Object.assign({}, S.alerts, S.localAlerts)).filter(a => !a.acknowledged).slice(-5).map(a => String(a.type || '').replace(/local_/g, ''))
+    };
+    const prompt = JSON.stringify({ patient_description: text, sensor_readings: sensor, available_doctors: DOCTORS });
+    const raw = await callAI(prompt);
+    const res = parseAI(raw);
+    if (!res || typeof res !== 'object') throw new Error('AI returned no parsable JSON');
+    return res;
+}
+
+function renderAI(res, meta, sos) {
+    const u = res.urgency || 'routine';
+    const um = { emergency: ['crit', 'Emergency', 'fa-triangle-exclamation'], urgent: ['warn', 'Urgent', 'fa-clock'], routine: ['ok', 'Routine', 'fa-circle-check'] }[u] || ['ok', 'Routine', 'fa-circle-check'];
+    let h = (sos || '') + '<div class="ai-card">';
+    h += '<div class="flex items-start gap-3 mb-3">'
+        + '<div class="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(0,229,199,.1)"><i class="fa-solid ' + um[2] + '" style="color:var(--accent)"></i></div>'
+        + '<div class="min-w-0 flex-1"><div class="flex items-center gap-2 flex-wrap mb-1">'
+        + '<span class="badge ' + um[0] + '">' + um[1] + '</span>'
+        + (res.offline ? '<span class="live-tag sim">Offline guidance</span>' : '')
+        + (meta ? '<span class="text-[10px]" style="color:var(--muted)">' + esc(meta) + '</span>' : '')
+        + '</div><p class="text-sm">' + esc(res.summary || '') + '</p></div></div>';
+    if (Array.isArray(res.possible_conditions) && res.possible_conditions.length) {
+        h += '<p class="stitle mb-2">Possible conditions to discuss with a doctor</p><div class="grid sm:grid-cols-2 gap-2 mb-3">';
+        res.possible_conditions.slice(0, 6).forEach(cd => { h += '<div class="ms"><p class="text-sm font-semibold">' + esc(cd.name || '') + '</p><p class="text-xs mt-1" style="color:var(--muted)">' + esc(cd.why || '') + '</p></div>'; });
+        h += '</div>';
+    }
+    if (res.specialist) h += '<div class="flex items-center gap-2 mb-3 text-xs"><i class="fa-solid fa-user-doctor" style="color:var(--accent)"></i><span style="color:var(--muted)">Suggested specialist:</span><span class="font-display font-bold" style="color:var(--accent)">' + esc(res.specialist) + '</span></div>';
+    let doc = null;
+    if (res.doctor_index != null && DOCTORS[res.doctor_index]) doc = DOCTORS[res.doctor_index];
+    if (doc) h += '<div class="ms mb-3"><p class="text-sm font-semibold"><i class="fa-solid fa-hospital mr-1" style="color:var(--accent)"></i>' + esc(doc.name) + (doc.specialty ? ' — ' + esc(doc.specialty) : '') + '</p><p class="text-xs mt-1" style="color:var(--muted)">' + esc(doc.place || '') + (doc.phone ? ' · ' + esc(doc.phone) : '') + '</p></div>';
+    if (Array.isArray(res.medicines_to_discuss) && res.medicines_to_discuss.length) {
+        h += '<p class="stitle mb-2">Medicines doctors commonly discuss for this (information only)</p><div class="space-y-1.5 mb-2">';
+        res.medicines_to_discuss.slice(0, 6).forEach(m => { h += '<div class="flex items-start gap-2 text-xs"><i class="fa-solid fa-pills mt-0.5" style="color:var(--warning)"></i><p><span class="font-semibold">' + esc(m.name || '') + '</span>' + (m.used_for ? ' — ' + esc(m.used_for) : '') + '</p></div>'; });
+        h += '</div><p class="hint mb-3" style="color:var(--warning)">Never start, stop or change any medicine without a doctor. Doses are intentionally not provided.</p>';
+    }
+    if (Array.isArray(res.self_care) && res.self_care.length) {
+        h += '<p class="stitle mb-2">Self-care while you arrange a visit</p><div class="space-y-1.5 mb-3">';
+        res.self_care.slice(0, 6).forEach(s => { h += '<div class="flex items-start gap-2 text-xs"><i class="fa-solid fa-check mt-0.5" style="color:var(--success)"></i><p>' + esc(s) + '</p></div>'; });
+        h += '</div>';
+    }
+    if (Array.isArray(res.warning_signs) && res.warning_signs.length) {
+        h += '<div class="ac mb-3"><p class="stitle mb-2" style="color:var(--alert)">Go to emergency care if</p><div class="space-y-1.5">';
+        res.warning_signs.slice(0, 6).forEach(s => { h += '<div class="flex items-start gap-2 text-xs"><i class="fa-solid fa-triangle-exclamation mt-0.5" style="color:var(--alert)"></i><p>' + esc(s) + '</p></div>'; });
+        h += '</div></div>';
+    }
+    h += '<p class="hint">Informational guidance from a non-doctor system, generated ' + new Date().toLocaleTimeString('en-US', { hour12: false }) + ' — not a diagnosis or prescription. Only a licensed doctor can diagnose and prescribe.</p></div>';
+    document.getElementById('aiOut').innerHTML = h;
+}
+
+function offlineTriage(text) {
+    const t = String(text).toLowerCase();
+    const v = S.cur || {};
+    const hr = (typeof v.heart_rate === 'number') ? v.heart_rate : null;
+    const sp = (typeof v.spo2 === 'number') ? v.spo2 : null;
+    const out = {
+        urgency: 'routine', summary: '', possible_conditions: [], specialist: 'Cardiologist', doctor_index: null,
+        medicines_to_discuss: [],
+        self_care: ['Rest and avoid strenuous activity until a doctor reviews you', 'Limit caffeine, alcohol and smoking', 'Note when symptoms start, what triggers them and how long they last', 'Keep monitoring and save any alerts this dashboard raises'],
+        warning_signs: ['Chest pain or pressure lasting more than 15 minutes', 'Fainting or near-fainting', 'Breathlessness while resting', 'Pain spreading to the left arm, jaw or back', 'Cold sweat, confusion or bluish lips — call emergency services immediately'],
+        offline: true
+    };
+    const sensors = [hr ? 'heart rate ' + hr + ' bpm' : '', sp ? 'SpO2 ' + sp + '%' : ''].filter(Boolean).join(', ');
+    const has = re => re.test(t);
+    let group = 'general';
+    if (has(/chest|angina|pressure|tight/)) group = 'chest';
+    else if (has(/palpitat|racing|flutter|skipped beat|fast heart/)) group = 'palp';
+    else if (has(/breath|breathe|short(ness)?|wheeze/)) group = 'breath';
+    else if (has(/dizzy|faint|light-?headed|pass(ed)? out/)) group = 'dizzy';
+    else if (has(/swell|ankle|leg.*puff/)) group = 'swell';
+    else if (has(/tired|fatigue|exhaust|weak/)) group = 'fatigue';
+    if (group === 'chest') {
+        out.possible_conditions = [
+            { name: 'Angina (reduced blood flow to the heart)', why: 'Exertional chest pain or tightness is a classic cardiac warning sign that needs a check-up.' },
+            { name: 'Musculoskeletal chest wall pain', why: 'Pain that changes with posture, movement or pressing on the chest often comes from muscles or ribs.' },
+            { name: 'Acid reflux (GERD)', why: 'A burning chest discomfort after meals or when lying down can be reflux rather than the heart.' }
+        ];
+        out.medicines_to_discuss = [
+            { name: 'Aspirin', used_for: 'often discussed for suspected cardiac chest pain — never take it for this purpose without medical advice' },
+            { name: 'Nitroglycerin', used_for: 'a prescription medicine doctors may use for angina — information only' }
+        ];
+    } else if (group === 'palp') {
+        out.possible_conditions = [
+            { name: 'Rhythm disturbance (arrhythmia)', why: 'A racing, fluttering or skipped-beat sensation can come from the electrical system of the heart.' },
+            { name: 'Anxiety, stress, caffeine or stimulants', why: 'These are among the most common causes of a racing heartbeat.' },
+            { name: 'Thyroid overactivity', why: 'An overactive thyroid can make the heart run fast and cause palpitations.' }
+        ];
+        out.specialist = 'Cardiologist (electrophysiology if persistent)';
+        out.medicines_to_discuss = [{ name: 'Beta-blockers', used_for: 'commonly prescribed to slow the heart rate — a doctor must evaluate first' }];
+    } else if (group === 'breath') {
+        out.possible_conditions = [
+            { name: 'Heart failure or valve disease', why: 'Breathlessness on exertion or when lying flat can indicate the heart is not pumping efficiently.' },
+            { name: 'Anemia', why: 'Low oxygen-carrying capacity of the blood makes ordinary activity feel breathless.' },
+            { name: 'Asthma or lung causes', why: 'Wheezing and coughing point more toward the airways than the heart.' }
+        ];
+        out.medicines_to_discuss = [{ name: 'Diuretics (water pills)', used_for: 'sometimes prescribed when fluid builds up — a doctor must assess first' }];
+    } else if (group === 'dizzy') {
+        out.possible_conditions = [
+            { name: 'Arrhythmia', why: 'Very fast or very slow rhythms can briefly reduce blood flow to the brain.' },
+            { name: 'Low blood pressure or dehydration', why: 'Standing up quickly with low fluid intake commonly causes light-headedness.' },
+            { name: 'Inner-ear causes', why: 'Room-spinning vertigo triggered by head position is usually not cardiac.' }
+        ];
+    } else if (group === 'swell') {
+        out.possible_conditions = [
+            { name: 'Heart failure', why: 'Ankle swelling together with breathlessness or fatigue can mean fluid build-up from the heart.' },
+            { name: 'Kidney or vein problems', why: 'Bilateral leg swelling also comes from kidney issues or venous insufficiency.' }
+        ];
+    } else if (group === 'fatigue') {
+        out.possible_conditions = [
+            { name: 'Anemia or thyroid problems', why: 'Persistent tiredness with normal sensor readings often has non-cardiac causes worth screening.' },
+            { name: 'Sleep apnea', why: 'Poor-quality sleep and snoring cause daytime exhaustion and stress the heart.' }
+        ];
+    } else {
+        out.possible_conditions = [{ name: 'Undetermined — needs a proper examination', why: 'The description alone is not enough to narrow down a cause; a doctor should evaluate you.' }];
+    }
+    let urgency = 'routine';
+    if (group === 'chest' || group === 'dizzy') urgency = 'urgent';
+    if (hr && hr > SET.thrHrHigh) urgency = 'urgent';
+    if (hr && hr > 150) urgency = 'emergency';
+    if (hr && hr > 0 && hr < SET.thrHrLow) urgency = 'urgent';
+    if (hr && hr > 0 && hr < 40) urgency = 'emergency';
+    if (sp != null && sp < SET.thrSp) urgency = urgency === 'routine' ? 'urgent' : urgency;
+    if (sp != null && sp < 88) urgency = 'emergency';
+    out.urgency = urgency;
+    out.summary = 'Basic offline triage based on your description' + (sensors ? ' and live readings (' + sensors + ')' : '') + '. '
+        + (urgency === 'emergency' ? 'The combination here is serious — seek emergency care now.'
+        : urgency === 'urgent' ? 'This should be reviewed by a doctor within a day.'
+        : 'This does not look like an emergency from the information available, but a routine doctor visit is still sensible.');
+    return out;
+}
+
+async function aiAnalyze() {
+    const text = document.getElementById('aiSym').value.trim();
+    const out = document.getElementById('aiOut'), btn = document.getElementById('aiBtn');
+    if (!text) { toast('Describe the problem first', 'e'); return; }
+    btn.disabled = true;
+    const sos = RED_FLAGS.test(text)
+        ? '<div class="ac mb-3"><p class="text-sm font-bold" style="color:var(--alert)"><i class="fa-solid fa-triangle-exclamation mr-1"></i>These symptoms can be an emergency. Call your local emergency number now (112 in India) or go to the nearest hospital. Do not wait for this analysis.</p></div>'
+        : '';
+    if ((SET.key || '').trim()) {
+        out.innerHTML = sos + '<p class="text-xs" style="color:var(--muted)">Analyzing with ' + PROVIDER_LABELS[SET.provider] + '...</p>';
+        try {
+            const res = await askAI(text);
+            S.lastAI = { urgency: res.urgency, summary: res.summary };
+            renderAI(res, PROVIDER_LABELS[SET.provider] + ' · ' + (SET.model || MODEL_FALLBACKS[SET.provider] || ''), sos);
+        } catch (e) {
+            out.innerHTML = sos + '<div class="ac err"><p class="text-sm" style="color:var(--alert)"><i class="fa-solid fa-circle-xmark mr-1"></i>' + esc('AI request failed: ' + e.message) + '</p><p class="hint">Check the key and model in Settings, or clear the key to fall back to built-in offline guidance.</p></div>';
+        }
+    } else {
+        out.innerHTML = sos + '<p class="text-xs" style="color:var(--muted)">Running offline guidance (no AI key configured)...</p>';
+        await new Promise(r => setTimeout(r, 350));
+        const res = offlineTriage(text);
+        S.lastAI = { urgency: res.urgency, summary: res.summary };
+        renderAI(res, 'Rule-based offline guidance — add an AI key in Settings for richer analysis', sos);
+    }
+    btn.disabled = false;
+}
+function aiClear() {
+    document.getElementById('aiSym').value = '';
+    document.getElementById('aiSym').style.height = 'auto';
+    document.getElementById('aiOut').innerHTML = '';
+    document.getElementById('aiWarn').classList.add('hidden');
+}
+
+/* ===================== Boot ===================== */
+function init() {
+    applyTheme(themeName);
+    ecg = new ECGRender(document.getElementById('ecgC')); ecg.resize(); ecg.start();
+    miniEcg = new MiniECG(document.getElementById('miniC')); miniEcg.resize(); miniEcg.start();
+    initChart(); initEcgHistChart(); applyChartTheme();
+
+    /* header buttons */
+    document.getElementById('sndBtn').addEventListener('click', toggleSound);
+    document.getElementById('themeBtn').addEventListener('click', () => applyTheme(themeName === 'dark' ? 'light' : 'dark'));
+    document.getElementById('setBtn').addEventListener('click', openSettings);
+    document.getElementById('demoBtn').addEventListener('click', () => Demo.toggle());
+    document.getElementById('repBtn').addEventListener('click', printReport);
+    /* ECG panel */
+    document.getElementById('freezeBtn').addEventListener('click', togglePause);
+    document.getElementById('fsBtn').addEventListener('click', toggleFs);
+    /* AI panel */
+    document.getElementById('aiBtn').addEventListener('click', aiAnalyze);
+    document.getElementById('aiClr').addEventListener('click', aiClear);
+    document.getElementById('aiTgl').addEventListener('click', () => {
+        const b = document.getElementById('aiBody'), t = document.getElementById('aiTgl');
+        b.classList.toggle('hidden');
+        t.innerHTML = '<i class="fa-solid fa-chevron-' + (b.classList.contains('hidden') ? 'down' : 'up') + '"></i>';
+    });
+    const aiSym = document.getElementById('aiSym');
+    aiSym.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); aiAnalyze(); } });
+    aiSym.addEventListener('input', () => {
+        aiSym.style.height = 'auto';
+        aiSym.style.height = Math.min(aiSym.scrollHeight, 120) + 'px';
+        document.getElementById('aiWarn').classList.toggle('hidden', !RED_FLAGS.test(aiSym.value));
+    });
+    /* diagnostics */
+    document.getElementById('diagClose').addEventListener('click', () => document.getElementById('diagBanner').classList.add('hidden'));
+    document.getElementById('diagDemo').addEventListener('click', () => { document.getElementById('diagBanner').classList.add('hidden'); Demo.start(); });
+    /* settings modal */
+    document.querySelectorAll('#setModal [data-close]').forEach(b => b.addEventListener('click', closeSettings));
+    document.getElementById('setModal').addEventListener('click', e => { if (e.target === document.getElementById('setModal')) closeSettings(); });
+    document.getElementById('setProvider').addEventListener('change', updProviderFields);
+    document.getElementById('setSave').addEventListener('click', saveSettingsFromModal);
+    document.getElementById('aiTest').addEventListener('click', testAI);
+    document.getElementById('keyEye').addEventListener('click', () => { const k = document.getElementById('setKey'); k.type = k.type === 'password' ? 'text' : 'password'; });
+    document.getElementById('volTest').addEventListener('click', () => { initA(); alertBeep(); });
+    document.getElementById('setReset').addEventListener('click', resetSettings);
+    /* alerts */
+    document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
+        S.filter = b.getAttribute('data-filter');
+        document.querySelectorAll('[data-filter]').forEach(x => x.classList.toggle('on', x === b));
+        renderAlerts();
+    }));
+    document.getElementById('ackAllBtn').addEventListener('click', ackAll);
+    /* history */
+    document.querySelectorAll('[data-range]').forEach(b => b.addEventListener('click', () => {
+        S.range = parseInt(b.getAttribute('data-range'), 10) || 60;
+        document.querySelectorAll('[data-range]').forEach(x => x.classList.toggle('on', x === b));
+        updChart(S.hist);
+    }));
+    document.getElementById('csvBtn').addEventListener('click', exportCSV);
+    /* timers + misc */
+    updClk(); setInterval(updClk, 1000);
+    setInterval(updStale, 2000); setInterval(updStats, 3000);
+    updStale(); updStats(); loadLocalAlerts(); renderAlerts(); applyAiMode();
+    if (sndOn) { const b = document.getElementById('sndBtn'); b.classList.add('on'); b.innerHTML = '<i class="fa-solid fa-volume-high"></i>'; }
+    let rt;
+    window.addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { ecg.resize(); miniEcg.resize(); }, 200); });
+    document.addEventListener('fullscreenchange', () => setTimeout(() => { ecg.resize(); miniEcg.resize(); }, 80));
+    document.addEventListener('keydown', keyHandler);
+    /* data source */
+    const params = new URLSearchParams(location.search);
+    if (params.has('demo')) { Demo.start(); }
+    else if (db && !fbInitFailed) {
+        startFB();
+        setTimeout(() => {
+            if (!fbConnected && !Demo.on) showDiag('Connection timed out after 6 seconds — rules may block reads or the database is unreachable. You can try demo data while troubleshooting.');
+        }, 6000);
+    } else {
+        showDiag('Firebase failed to initialize. Check the database URL, or paste a full web config in Settings (Advanced).');
+    }
+}
+document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
+</script>
+</body>
+</html>
